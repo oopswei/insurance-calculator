@@ -31,12 +31,12 @@ with check (exists (select 1 from public.admin_users a where a.user_id = (select
 
 -- 比較表圖片公開讀取，僅 admin_users 管理員可上傳、修改及刪除。
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-values ('rider-comparisons', 'rider-comparisons', true, 15728640,
-        array['image/jpeg','image/png','image/webp'])
+values ('rider-comparisons', 'rider-comparisons', true, 52428800,
+        array['image/jpeg','image/png','image/webp','application/pdf'])
 on conflict (id) do update set
   public = true,
-  file_size_limit = 15728640,
-  allowed_mime_types = array['image/jpeg','image/png','image/webp'];
+  file_size_limit = 52428800,
+  allowed_mime_types = array['image/jpeg','image/png','image/webp','application/pdf'];
 
 grant select on storage.objects to anon, authenticated;
 grant insert, update, delete on storage.objects to authenticated;

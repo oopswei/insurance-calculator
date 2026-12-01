@@ -84,3 +84,10 @@
 - 首次部署後，使用者可能需要重新載入一次，讓瀏覽器完成 Service Worker 接管；之後會自動檢查更新。
 
 注意：Service Worker 僅能在 HTTPS 或 localhost 環境運作。GitHub Pages 預設符合 HTTPS 條件。
+
+
+## 比較表支援 PDF
+
+各式比較表管理現在支援 JPG、PNG、WebP 與 PDF。單一檔案上限 50 MB。PDF 會保留原始檔案，前台在檢視器中以內嵌 PDF 閱讀方式顯示；同一比較表可混合圖片與 PDF，並透過上一個／下一個切換。
+
+**部署注意：** 請將本次專案完整更新至 GitHub，並在 Supabase SQL Editor 執行更新後的 `rider-comparisons.sql`，以將 `rider-comparisons` Storage bucket 的允許 MIME 類型加入 `application/pdf`，並將上傳上限調整為 50 MB。此 SQL 使用 `CREATE TABLE IF NOT EXISTS` 及 bucket upsert，不會刪除既有比較表資料或圖片。
