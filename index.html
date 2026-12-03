@@ -160,19 +160,71 @@
 
 
   <script>
-  (async()=>{
-    const host=document.getElementById('riderGroups'), count=document.getElementById('riderCount');
-    if(!host||!window.supabase||!window.SUPABASE_CONFIG)return;
-    const cfg=window.SUPABASE_CONFIG;if(!cfg.url||!cfg.anonKey)return;
-    try{
-      const sb=window.supabase.createClient(cfg.url,cfg.anonKey);
-      const {data,error}=await sb.from('rider_comparisons').select('id,category,title,sort_order').eq('is_active',true).order('sort_order').order('created_at');
-      if(error||!data||!data.length)return;
-      const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-      const groups={};data.forEach(x=>(groups[x.category||'一般比較']??=[]).push(x));
-      host.innerHTML=Object.entries(groups).map(([cat,items])=>`<div class="rider-group"><h3>${esc(cat)}</h3><div class="rider-link-list">${items.map(x=>`<a class="claim-link" href="comparisons/view.html?id=${encodeURIComponent(x.id)}">${esc(x.title)}<span aria-hidden="true">↗</span></a>`).join('')}</div></div>`).join('');
-      count.textContent=`共 ${data.length} 項比較表`;
-    }catch(e){console.warn('比較表載入失敗，使用預設項目',e)}
+  (async () => {
+    const host = document.getElementById('riderGroups');
+    const count = document.getElementById('riderCount');
+    const cfg = window.SUPABASE_CONFIG || {};
+    if (!host || !cfg.url || !cfg.anonKey) return;
+
+    const showError = (message) => {
+      let notice = document.getElementById('riderLoadNotice');
+      if (!notice) {
+        notice = document.createElement('p');
+        notice.id = 'riderLoadNotice';
+        notice.style.cssText = 'margin:12px 0;padding:10px 12px;border:1px solid #e6caca;border-radius:8px;background:#fff8f8;color:#8b3b3b;font-size:12px;line-height:1.6';
+        host.appendChild(notice);
+      }
+      notice.textContent = message;
+    };
+
+    try {
+      // 直接使用 Supabase REST API，避免 iOS Safari 因 SDK CDN 載入失敗而跳過比較表。
+      const endpoint = cfg.url.replace(/\/+$/, '') + '/rest/v1/rider_comparisons';
+      const query = new URLSearchParams({
+        select: 'id,category,title,sort_order,created_at',
+        is_active: 'eq.true',
+        order: 'sort_order.asc,created_at.asc'
+      });
+      const response = await fetch(endpoint + '?' + query.toString(), {
+        method: 'GET',
+        mode: 'cors',
+        cache: 'no-store',
+        credentials: 'omit',
+        headers: {
+          apikey: cfg.anonKey,
+          Authorization: 'Bearer ' + cfg.anonKey,
+          Accept: 'application/json',
+          'Cache-Control': 'no-cache'
+        }
+      });
+
+      if (!response.ok) {
+        const detail = await response.text().catch(() => '');
+        throw new Error('Supabase HTTP ' + response.status + (detail ? ': ' + detail.slice(0, 180) : ''));
+      }
+
+      const data = await response.json();
+      if (!Array.isArray(data)) throw new Error('回傳資料格式不正確');
+      if (!data.length) {
+        count.textContent = '目前沒有已啟用的比較表';
+        return;
+      }
+
+      const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[c]));
+      const groups = {};
+      data.forEach(item => (groups[item.category || '一般比較'] ??= []).push(item));
+      host.innerHTML = Object.entries(groups).map(([category, items]) =>
+        `<div class="rider-group"><h3>${esc(category)}</h3><div class="rider-link-list">${
+          items.map(item => `<a class="claim-link" href="comparisons/view.html?id=${encodeURIComponent(item.id)}">${esc(item.title)}<span aria-hidden="true">↗</span></a>`).join('')
+        }</div></div>`
+      ).join('');
+      count.textContent = `共 ${data.length} 項比較表`;
+    } catch (error) {
+      console.error('比較表載入失敗：', error);
+      showError('線上比較表暫時無法載入，以下先顯示預設比較表。若持續發生，請確認網路連線或聯絡管理員。（' + String(error.message || error).slice(0, 140) + '）');
+    }
   })();
   </script>
 </body>
