@@ -91,3 +91,13 @@
 各式比較表管理現在支援 JPG、PNG、WebP 與 PDF。單一檔案上限 50 MB。PDF 會保留原始檔案，前台在檢視器中以內嵌 PDF 閱讀方式顯示；同一比較表可混合圖片與 PDF，並透過上一個／下一個切換。
 
 **部署注意：** 請將本次專案完整更新至 GitHub，並在 Supabase SQL Editor 執行更新後的 `rider-comparisons.sql`，以將 `rider-comparisons` Storage bucket 的允許 MIME 類型加入 `application/pdf`，並將上傳上限調整為 50 MB。此 SQL 使用 `CREATE TABLE IF NOT EXISTS` 及 bucket upsert，不會刪除既有比較表資料或圖片。
+
+
+## 全站版本更新機制（2026-12-03 修正版）
+
+- `version.json` 是網站目前發布版本；`update.js` 會以 `cache: no-store` 定期向伺服器查詢。
+- `update.js` 會在頁面載入、使用者切回頁面及每 5 分鐘檢查版本；發現版本不同時會要求 Service Worker 更新並重新載入頁面。
+- `sw.js` 對同網域 GET 請求採網路優先，離線才使用快取；啟用新版時會刪除舊版 `insurance-center-*` 快取。
+- 全部 HTML 頁面（包含手術查詢頁）均載入根目錄 `update.js`。
+- 下次發布時，請同步更新 `version.json` 的 `version`、`updatedAt`，`update.js` 的 `APP_VERSION`，以及 `sw.js` 的 `CACHE_VERSION`。三者版本必須一致。
+- 這個機制仍需使用者重新開啟網站或切回網站並有網路，無法在裝置離線或完全未開啟網站時遠端更新。
