@@ -9,7 +9,7 @@ create table if not exists public.surgery_items (
  item_name text not null,
  benefit_level text not null default '',
  benefit_multiple numeric null,
- search_text text generated always as (lower(concat_ws(' ',product_name,item_type,classification,item_code,item_name,benefit_level,benefit_multiple::text))) stored,
+ search_text text not null default '',
  created_at timestamptz not null default now(), updated_at timestamptz not null default now(),
  updated_by uuid null references auth.users(id) on delete set null,
  constraint surgery_items_natural_key unique(product_name,item_type,classification,item_code,item_name)
@@ -17,9 +17,15 @@ create table if not exists public.surgery_items (
 create index if not exists surgery_items_search_idx on public.surgery_items using gin (to_tsvector('simple', search_text));
 create index if not exists surgery_items_product_idx on public.surgery_items(product_name);
 create or replace function public.set_surgery_item_updated_at() returns trigger language plpgsql as $$
-begin new.updated_at=now(); new.updated_by=auth.uid(); return new; end; $$;
+begin
+ new.updated_at=now();
+ new.updated_by=auth.uid();
+ new.search_text=lower(concat_ws(' ',new.product_name,new.item_type,new.classification,new.item_code,new.item_name,new.benefit_level,new.benefit_multiple::text));
+ return new;
+end; $$;
 drop trigger if exists trg_surgery_items_updated_at on public.surgery_items;
-create trigger trg_surgery_items_updated_at before update on public.surgery_items for each row execute function public.set_surgery_item_updated_at();
+create trigger trg_surgery_items_updated_at before insert or update on public.surgery_items for each row execute function public.set_surgery_item_updated_at();
+update public.surgery_items set search_text=lower(concat_ws(' ',product_name,item_type,classification,item_code,item_name,benefit_level,benefit_multiple::text)) where search_text='';
 create table if not exists public.surgery_import_batches (
  id uuid primary key default gen_random_uuid(), file_name text not null, total_rows integer not null default 0,
  inserted_or_updated integer not null default 0, created_by uuid references auth.users(id) on delete set null,
