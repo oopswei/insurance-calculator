@@ -62,7 +62,7 @@
         <button class="search-btn" id="searchBtn" type="button">搜尋</button>
         <button class="clear-btn" id="clearBtn" type="button">清除</button>
       </div>
-      <p class="hint">多個關鍵字以 OR 比對：輸入「貨車 司機」，符合其中任一關鍵字的職業都會列出；同時符合多個關鍵字者優先顯示。可搜尋職業名稱及職業分類。</p>
+      <p class="hint">多個關鍵字以 AND 比對：輸入「負責人 鐵」，每一筆結果都必須同時符合「負責人」及「鐵」。可搜尋職業名稱、工作性質及職業分類。</p>
     </section>
     <div class="toolbar">
       <span id="resultCount" aria-live="polite">正在載入職業資料…</span>
@@ -92,8 +92,9 @@
         const searchable=normalize(fields.join(' '));
         const hits=terms.filter(t=>searchable.includes(t)).length;
         return {r,i,hits};
-      }).filter(x=>!terms.length||x.hits>0);
-      if(terms.length) rows.sort((a,b)=>b.hits-a.hits||a.i-b.i);
+      }).filter(x=>!terms.length||x.hits===terms.length);
+      // 多關鍵字採 AND：同一筆職業資料必須同時包含所有輸入詞，不顯示部分符合的資料。
+      if(terms.length) rows.sort((a,b)=>a.i-b.i);
       count.textContent=terms.length?`找到 ${rows.length.toLocaleString()} 筆符合資料（共 ${records.length.toLocaleString()} 筆）`:`共 ${records.length.toLocaleString()} 筆職業分類資料`;
       const codeHead=document.querySelector('.code-col');codeHead.hidden=!showCode.checked;
       if(!rows.length){tbody.innerHTML='<tr><td colspan="4" class="empty">沒有符合的職業資料，請嘗試較短或不同的關鍵字。</td></tr>';return;}
