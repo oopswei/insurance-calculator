@@ -20,6 +20,13 @@
 .site-version{padding:12px 16px 18px;text-align:center;color:#aeb8c4;font-size:11px;letter-spacing:.4px;line-height:1.4;user-select:none}
 /* Keep the surgery management panel aligned with the other admin pages */
 #surgeryPanel{width:min(calc(100% - 32px),900px);max-width:900px;margin-left:auto;margin-right:auto;}
+
+.comparison-thumb-item{display:flex;flex-direction:column;align-items:center;gap:4px;padding:5px;border:1px solid var(--line);border-radius:8px;background:#fff;min-width:78px}
+.comparison-thumb-item img{width:90px;height:66px;object-fit:contain;border:0;border-radius:4px;background:#f8fafc}
+.comparison-thumb-item .comparison-file-pdf{width:90px;height:66px}
+.comparison-thumb-actions{display:flex;gap:4px}
+.comparison-thumb-actions button{border:1px solid #cbd7e3;background:#f3f7fb;color:var(--navy);border-radius:5px;padding:3px 7px;font-size:11px;cursor:pointer}
+.comparison-thumb-actions button:disabled{opacity:.35;cursor:not-allowed}
 </style>
 <script src="../update.js" defer></script>
 </head><body><header><div class="wrap"><a href="../">← 返回試算中心</a><h1>保險試算中心｜管理後台</h1><div style="font-size:13px;color:#e5eef8">管理創世紀年度費率及理賠案例圖片</div></div></header><main class="wrap">
@@ -125,7 +132,7 @@ async function loadComparisons(){
  const {data,error}=await sb.from('rider_comparisons').select('*').order('sort_order').order('created_at');
  if(error){comparisonSay('讀取比較表失敗：'+error.message+'。請先執行 rider-comparisons.sql。',false);return}
  comparisonRows=data||[];
- $('comparisonsList').innerHTML=comparisonRows.map((c,i)=>`<div class="comparison-item"><div><b>${safeText(c.title)}</b><small>${safeText(c.category)}｜${(c.image_paths||[]).length} 個檔案｜${c.is_active?'首頁顯示':'已停用'}</small><div class="comparison-thumbs">${(c.image_paths||[]).map(p=>{const u=comparisonUrl(p),pdf=/\.pdf($|[?#])/i.test(p);return pdf?`<a class="comparison-file-pdf" href="${safeText(u)}" target="_blank" rel="noopener">PDF<br><small>${safeText(p.split('/').pop())}</small></a>`:`<img src="${safeText(u)}" alt="比較表圖片">`}).join('')}</div></div><div class="actions"><button class="btn secondary" style="margin:0" onclick="moveComparison('${c.id}',-1)" ${i===0?'disabled':''}>上移</button><button class="btn secondary" style="margin:0" onclick="moveComparison('${c.id}',1)" ${i===comparisonRows.length-1?'disabled':''}>下移</button><button class="btn secondary" style="margin:0" onclick="editComparison('${c.id}')">編輯</button><button class="btn secondary" style="margin:0" onclick="toggleComparison('${c.id}')">${c.is_active?'停用':'啟用'}</button><button class="btn danger" style="margin:0" onclick="deleteComparison('${c.id}')">刪除</button></div></div>`).join('')||'<p class="muted">目前尚無比較表。</p>';
+ $('comparisonsList').innerHTML=comparisonRows.map((c,i)=>`<div class="comparison-item"><div><b>${safeText(c.title)}</b><small>${safeText(c.category)}｜${(c.image_paths||[]).length} 個檔案｜${c.is_active?'首頁顯示':'已停用'}</small><div class="comparison-thumbs">${(c.image_paths||[]).map((p,pi)=>{const u=comparisonUrl(p),pdf=/\.pdf($|[?#])/i.test(p);const preview=pdf?`<a class="comparison-file-pdf" href="${safeText(u)}" target="_blank" rel="noopener">PDF<br><small>${safeText(p.split('/').pop())}</small></a>`:`<img src="${safeText(u)}" alt="比較表圖片">`;return `<div class="comparison-thumb-item">${preview}<div class="comparison-thumb-actions"><button type="button" onclick="moveComparisonImage('${c.id}',${pi},-1)" ${pi===0?'disabled':''} title="往前移">←</button><button type="button" onclick="moveComparisonImage('${c.id}',${pi},1)" ${pi===c.image_paths.length-1?'disabled':''} title="往後移">→</button></div><small>第 ${pi+1} 張</small></div>`}).join('')}</div></div><div class="actions"><button class="btn secondary" style="margin:0" onclick="moveComparison('${c.id}',-1)" ${i===0?'disabled':''}>上移</button><button class="btn secondary" style="margin:0" onclick="moveComparison('${c.id}',1)" ${i===comparisonRows.length-1?'disabled':''}>下移</button><button class="btn secondary" style="margin:0" onclick="editComparison('${c.id}')">編輯</button><button class="btn secondary" style="margin:0" onclick="toggleComparison('${c.id}')">${c.is_active?'停用':'啟用'}</button><button class="btn danger" style="margin:0" onclick="deleteComparison('${c.id}')">刪除</button></div></div>`).join('')||'<p class="muted">目前尚無比較表。</p>';
 }
 window.editComparison=id=>{
  const c=comparisonRows.find(x=>x.id===id);if(!c)return;
@@ -149,6 +156,16 @@ $('saveComparison').onclick=async()=>{
   else{const {error}=await sb.from('rider_comparisons').insert({category,title,image_paths:paths,sort_order,is_active:true});if(error)throw error;comparisonSay('比較表新增成功。')}
   $('comparisonEditId').value='';$('comparisonTitle').value='';$('comparisonFiles').value='';$('saveComparison').textContent='新增比較表';await loadComparisons();
  }catch(e){comparisonSay(e.message||String(e),false)}finally{$('saveComparison').disabled=false}
+};
+window.moveComparisonImage=async(id,index,delta)=>{
+ const c=comparisonRows.find(x=>x.id===id);if(!c)return;
+ const paths=[...(c.image_paths||[])],next=index+delta;
+ if(next<0||next>=paths.length)return;
+ [paths[index],paths[next]]=[paths[next],paths[index]];
+ const {error}=await sb.from('rider_comparisons').update({image_paths:paths,updated_at:new Date().toISOString()}).eq('id',id);
+ if(error){comparisonSay('圖片順序儲存失敗：'+error.message,false);return}
+ comparisonSay('圖片順序已更新，首頁顯示順序也已同步。');
+ await loadComparisons();
 };
 window.toggleComparison=async id=>{const c=comparisonRows.find(x=>x.id===id);if(!c)return;const {error}=await sb.from('rider_comparisons').update({is_active:!c.is_active,updated_at:new Date().toISOString()}).eq('id',id);if(error){comparisonSay(error.message,false);return}comparisonSay(c.is_active?'比較表已停用。':'比較表已啟用。');await loadComparisons()};
 window.moveComparison=async(id,delta)=>{
