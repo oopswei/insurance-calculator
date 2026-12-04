@@ -96,3 +96,14 @@
 ## iOS Safari 比較表載入修正（2026-12-03）
 
 首頁「各式比較表」改用 Supabase REST API 直接讀取 `rider_comparisons`，不再依賴 Supabase JavaScript CDN 載入成功才執行比較表查詢。查詢採 `cache: no-store`，並在失敗時於比較表區域顯示錯誤訊息。已更新 `version.json` 與 `sw.js` 快取版本。
+
+
+## 手術及特定處置管理（新增）
+
+1. 先在 Supabase SQL Editor 執行 `surgery-schema.sql`。此 SQL 沿用既有 `admin_users(user_id)` 管理員名單。
+2. 管理後台登入後切換「手術資料」分頁，可上傳 CSV、預覽新增／修改／未變更，再按「確認匯入」。不會自動刪除 CSV 未包含的資料。
+3. 手術資料管理支援七個欄位的新增、修改、刪除。資料表 `surgery_items` 對匿名使用者開放唯讀；寫入僅限 `admin_users` 中的登入管理員。
+4. 本機匯入工具位於 `importer/`。複製 `.env.example` 為 `.env`，填入 Supabase URL 與 service_role key（不可提交 GitHub、不可放前端），安裝 `pip install -r requirements.txt`。先執行 `python import_surgery.py ../surgery-data.csv` 預覽；確認後執行 `python import_surgery.py ../surgery-data.csv --apply`。
+5. 將整個專案目錄內容部署到 GitHub Pages。已更新 `sw.js` 快取版本與 `version.json`。
+
+注意：本次管理後台新增的手術資料管理直接連線 Supabase；查詢頁目前仍保留 ZIP 原有內嵌資料快照。若要讓前台查詢頁即時讀取管理員新增／修改的資料，需另行將查詢頁資料來源改為 Supabase，並確認公開查詢效能與分頁策略。

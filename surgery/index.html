@@ -25,12 +25,14 @@ td.num,th.num{text-align:center;white-space:nowrap}.type{display:inline-block;bo
 .foot{font-size:12px;color:#64748b;line-height:1.8;margin-top:14px}
 @media(max-width:900px){.wrap{padding:14px}.filters{grid-template-columns:1fr 1fr}.filters .field:first-child{grid-column:1/-1}.head h1{font-size:22px}}
 </style>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="../config.js"></script>
 </head>
 <body>
 <main class="wrap">
   <a class="back-home" href="https://oopswei.github.io/insurance-calculator/index.html">← 返回保險試算工具首頁</a>
   <div class="head">
-    <div><h1>手術項目快速查詢</h1><div class="sub">依商品、項目類型、分類及關鍵字查詢，共 26 個商品</div></div>
+    <div><h1>手術項目快速查詢</h1><div class="sub">依商品、項目類型、分類及關鍵字查詢；優先讀取雲端最新資料，離線時使用內嵌資料</div></div>
     <div class="stats"><span>資料筆數：<strong id="total"></strong></span><span>商品數：<strong id="products"></strong></span></div>
   </div>
   <section class="panel">
@@ -107,5 +109,7 @@ $('csv').onclick=()=>{
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='手術及特定處置查詢結果.csv';a.click();URL.revokeObjectURL(a.href);
 };
 search();
+// 雲端資料成功時取代內嵌快照；失敗則保留原有資料，確保離線仍可查詢。
+(async()=>{try{const cfg=window.SUPABASE_CONFIG;if(!cfg?.url||!cfg?.anonKey||!window.supabase?.createClient)return;const client=window.supabase.createClient(cfg.url,cfg.anonKey);let all=[],from=0;while(true){const {data,error}=await client.from('surgery_items').select('product_name,item_type,classification,item_code,item_name,benefit_level,benefit_multiple').order('product_name').range(from,from+999);if(error)throw error;all=all.concat(data||[]);if(!data||data.length<1000)break;from+=1000}if(!all.length)return;const live=all.map(x=>({'商品名稱':x.product_name,'項目類型':x.item_type,'分類':x.classification,'項目編號':x.item_code,'項目名稱':x.item_name,'給付等級或倍數':x.benefit_level,'對應倍數':x.benefit_multiple}));DATA.splice(0,DATA.length,...live);const product=$('product'),category=$('category');product.innerHTML='<option value="">全部商品</option>';category.innerHTML='<option value="">全部分類</option>';[...new Set(DATA.map(x=>x.商品名稱))].sort((a,b)=>a.localeCompare(b,'zh-Hant')).forEach(v=>{const o=document.createElement('option');o.value=v;o.textContent=v;product.append(o)});[...new Set(DATA.map(x=>x.分類).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'zh-Hant')).forEach(v=>{const o=document.createElement('option');o.value=v;o.textContent=v;category.append(o)});$('total').textContent=DATA.length.toLocaleString();$('products').textContent=new Set(DATA.map(x=>x.商品名稱)).size;search()}catch(e){console.warn('雲端手術資料讀取失敗，使用內嵌資料：',e)}})();
 </script>
 </body></html>
