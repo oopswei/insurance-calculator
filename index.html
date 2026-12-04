@@ -132,10 +132,10 @@
     <section class="rider-section" aria-labelledby="rider-title">
       <div class="section-head">
         <div>
-          <h2 id="rider-title">各式比較表</h2>
-          <p class="rider-intro">依比較項目分類，點選名稱即可開啟檢視；圖片與 PDF 均可直接瀏覽，並可切換同一比較表的不同檔案。</p>
+          <h2 id="rider-title">各式參考資料表</h2>
+          <p class="rider-intro">依比較項目分類，點選名稱即可開啟檢視；圖片與 PDF 均可直接瀏覽，並可切換同一比較表或參考資料的不同檔案。</p>
         </div>
-        <span class="count" id="riderCount">共 2 項比較表</span>
+        <span class="count" id="riderCount">共 2 項參考資料</span>
       </div>
       <div id="riderGroups">
         <div class="rider-group">
@@ -184,7 +184,7 @@
     };
 
     try {
-      // 直接使用 Supabase REST API，避免 iOS Safari 因 SDK CDN 載入失敗而跳過比較表。
+      // 直接使用 Supabase REST API，避免 iOS Safari 因 SDK CDN 載入失敗而跳過參考資料表。
       const endpoint = cfg.url.replace(/\/+$/, '') + '/rest/v1/rider_comparisons';
       const query = new URLSearchParams({
         select: 'id,category,title,sort_order,created_at',
@@ -212,7 +212,7 @@
       const data = await response.json();
       if (!Array.isArray(data)) throw new Error('回傳資料格式不正確');
       if (!data.length) {
-        count.textContent = '目前沒有已啟用的比較表';
+        count.textContent = '目前沒有已啟用的參考資料表';
         return;
       }
 
@@ -226,10 +226,10 @@
           items.map(item => `<a class="claim-link" href="comparisons/view.html?id=${encodeURIComponent(item.id)}">${esc(item.title)}<span aria-hidden="true">↗</span></a>`).join('')
         }</div></div>`
       ).join('');
-      count.textContent = `共 ${data.length} 項比較表`;
+      count.textContent = `共 ${data.length} 項參考資料表`;
     } catch (error) {
-      console.error('比較表載入失敗：', error);
-      showError('線上比較表暫時無法載入，以下先顯示預設比較表。若持續發生，請確認網路連線或聯絡管理員。（' + String(error.message || error).slice(0, 140) + '）');
+      console.error('參考資料表載入失敗：', error);
+      showError('線上參考資料表暫時無法載入，以下先顯示預設參考資料表。若持續發生，請確認網路連線或聯絡管理員。（' + String(error.message || error).slice(0, 140) + '）');
     }
   })();
   </script>
