@@ -106,7 +106,7 @@ async function sharePdf(item){
  const file=new File([blob],name,{type:'application/pdf'});
  if(navigator.share&&navigator.canShare&&navigator.canShare({files:[file]})){
   // 僅傳送 PDF 附件，不額外附加 title 或 text 文字。
-  await navigator.share({files:[file]});
+  await navigator.share({files:[file],title:item.title});
  }else{
   alert('目前瀏覽器不支援直接分享 PDF 檔案，因此無法在不下載的情況下分享附件。請改用支援檔案分享的 iPhone Safari 或 Android Chrome。');
  }
