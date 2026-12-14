@@ -107,3 +107,16 @@
 5. 將整個專案目錄內容部署到 GitHub Pages。已更新 `sw.js` 快取版本與 `version.json`。
 
 注意：本次管理後台新增的手術資料管理直接連線 Supabase；查詢頁目前仍保留 ZIP 原有內嵌資料快照。若要讓前台查詢頁即時讀取管理員新增／修改的資料，需另行將查詢頁資料來源改為 Supabase，並確認公開查詢效能與分頁策略。
+
+
+## DM 專區（公開 PDF、直接分享檔案）
+
+1. 在 Supabase Dashboard → SQL Editor 執行專案根目錄的 `dm-library.sql` 一次。
+2. SQL 會建立 `dm_library` 資料表及公開讀取的 `dm-library` Storage bucket。訪客不必登入即可瀏覽已上架 DM、預覽 PDF 第一頁及下載；上傳、修改、排序、上下架、刪除仍只允許 `admin_users` 內的管理員。
+3. 將本專案完整檔案部署至 GitHub Pages。首頁會出現「DM 專區」入口，公開頁面為 `/dm/`。
+4. 管理員登入 `/admin/`，切換「DM 專區」分頁。可一次上傳多個 PDF；每個 PDF 會獨立建立一筆資料，標題預設為檔名。上傳後可編輯名稱與分類，分類可直接輸入自訂名稱；亦可排序、上架／下架及刪除。
+5. PDF 單檔上限 50 MB。請勿上傳含有未經授權個資、客戶資料或不適合公開的文件；公開 bucket 中的 PDF 可由任何取得公開檔案 URL 的人讀取。
+6. 「分享 PDF」會先取得 PDF 檔案，再透過瀏覽器原生分享功能傳送 `application/pdf` 檔案本身，不會分享網站網址。支援檔案分享的 iPhone／iPad Safari 可選擇 LINE、訊息、AirDrop 等目的 App；若瀏覽器不支援檔案分享，網站會改為下載 PDF，需在目的 App 中自行選取附件。不同 App 是否接受 PDF 附件仍依該 App 的支援情況而定。
+7. PDF 第一頁預覽使用 PDF.js CDN；若外部 CDN 無法載入，仍可使用下載及分享功能。
+
+注意：公開瀏覽是指不需登入；管理功能仍受 Supabase RLS 保護。不可將 `service_role` key 放入前端。

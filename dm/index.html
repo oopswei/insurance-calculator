@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="公開瀏覽商品 DM 與活動 DM，支援 PDF 預覽、下載及檔案分享。">
+<title>DM 專區｜保險試算中心</title>
+<style>
+:root{--navy:#163b63;--blue:#27649a;--ink:#203044;--muted:#6b7b8d;--line:#dce5ee;--bg:#f3f6fa}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans TC","Microsoft JhengHei",sans-serif}
+.hero{padding:30px 20px 27px;color:#fff;background:linear-gradient(125deg,#163b63,#3476a9)}
+.wrap{width:min(100% - 32px,1000px);margin:auto}.hero a{color:#e5eef8;text-decoration:none;font-size:13px}
+h1{font-size:28px;margin:12px 0 5px}.hero p{margin:0;color:#e5eef8;font-size:13px;line-height:1.7}
+main{padding:24px 0 50px}.tools{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:20px}
+input,select{height:42px;border:1px solid #cbd7e3;border-radius:9px;background:#fff;padding:0 12px;font-size:14px;color:var(--ink)}
+input{flex:1;min-width:190px}select{min-width:150px}
+.group{margin:22px 0}.group h2{font-size:18px;color:var(--navy);margin:0 0 12px}
+.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:15px}
+.card{background:#fff;border:1px solid var(--line);border-radius:13px;overflow:hidden;box-shadow:0 6px 20px rgba(20,48,78,.04)}
+.preview{height:260px;background:#edf2f7;display:flex;align-items:center;justify-content:center;overflow:hidden;padding:10px}
+.preview canvas{max-width:100%;max-height:100%;width:auto;height:auto;box-shadow:0 2px 9px #0002;background:#fff}
+.preview .loading{color:var(--muted);font-size:12px;text-align:center}
+.info{padding:13px 14px 14px}.tag{display:inline-block;padding:4px 8px;border-radius:20px;background:#eaf2fa;color:#27649a;font-size:10px;font-weight:800}
+h3{font-size:16px;line-height:1.5;margin:9px 0 5px;overflow-wrap:anywhere}.filename{font-size:11px;color:var(--muted);overflow-wrap:anywhere}
+.actions{display:flex;gap:7px;margin-top:12px}.btn{flex:1;min-height:38px;border:0;border-radius:8px;background:var(--blue);color:white;font-size:12px;font-weight:800;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;padding:8px}
+.btn.secondary{background:#eaf2fa;color:var(--navy)}.status{font-size:13px;color:var(--muted);padding:18px 2px;line-height:1.7}.empty{background:#fff;border:1px dashed #cbd7e3;border-radius:12px;padding:24px;color:var(--muted);text-align:center}
+.footer{text-align:center;color:#9aa8b7;font-size:11px;padding:18px}
+@media(max-width:760px){.cards{grid-template-columns:repeat(2,minmax(0,1fr))}.preview{height:230px}}
+@media(max-width:520px){.cards{grid-template-columns:1fr}.preview{height:340px}.hero{padding:25px 16px}.wrap{width:min(100% - 24px,1000px)}.actions .btn{font-size:12px}}
+</style>
+<script src="../update.js" defer></script><script src="../version.js" defer></script>
+</head>
+<body>
+<header class="hero"><div class="wrap"><a href="../">← 返回保險試算中心</a><h1>DM 專區</h1><p>公開瀏覽商品 DM 與活動 DM。可先預覽 PDF 第一頁，再下載或直接分享 PDF 檔案。</p></div></header>
+<main class="wrap">
+ <div class="tools"><input id="search" type="search" placeholder="搜尋 DM 名稱或檔名"><select id="category"><option value="">全部分類</option></select></div>
+ <div id="dmContent"><div class="status">正在載入 DM 清單…</div></div>
+</main>
+<footer class="footer">DM 資料由管理員維護｜版本載入中…</footer>
+<script src="../config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script>
+(()=>{
+'use strict';
+const $=id=>document.getElementById(id);
+const cfg=window.SUPABASE_CONFIG||{};
+if(!cfg.url||!cfg.anonKey){$('dmContent').innerHTML='<div class="empty">網站尚未設定 Supabase 連線。</div>';return}
+const sb=window.supabase.createClient(cfg.url,cfg.anonKey),BUCKET='dm-library';
+if(window.pdfjsLib)pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+let all=[];
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function fileUrl(path){return sb.storage.from(BUCKET).getPublicUrl(path).data.publicUrl}
+function filtered(){
+ const q=$('search').value.trim().toLocaleLowerCase(),cat=$('category').value;
+ return all.filter(x=>(!cat||x.category===cat)&&(!q||`${x.title} ${x.file_name} ${x.category}`.toLocaleLowerCase().includes(q)));
+}
+function render(){
+ const rows=filtered();
+ if(!rows.length){$('dmContent').innerHTML='<div class="empty">目前沒有符合條件的 DM。</div>';return}
+ const groups=new Map();
+ rows.forEach(x=>{if(!groups.has(x.category))groups.set(x.category,[]);groups.get(x.category).push(x)});
+ $('dmContent').innerHTML=[...groups].map(([cat,items])=>`<section class="group"><h2>${esc(cat)}</h2><div class="cards">${items.map(x=>`<article class="card" data-id="${esc(x.id)}"><div class="preview" id="preview-${esc(x.id)}"><div class="loading">PDF 第一頁載入中…</div></div><div class="info"><span class="tag">PDF</span><h3>${esc(x.title)}</h3><div class="filename">${esc(x.file_name||'PDF 文件')}</div><div class="actions"><button class="btn" type="button" data-action="share" data-id="${esc(x.id)}">分享 PDF</button><button class="btn secondary" type="button" data-action="download" data-id="${esc(x.id)}">下載</button></div></div></article>`).join('')}</div></section>`).join('');
+ rows.forEach(x=>renderPreview(x));
+}
+async function renderPreview(item){
+ const holder=$('preview-'+item.id);if(!holder)return;
+ if(!window.pdfjsLib){holder.innerHTML='<div class="loading">無法載入 PDF 預覽元件<br>仍可下載或分享檔案</div>';return}
+ try{
+  const response=await fetch(fileUrl(item.storage_path),{cache:'no-store'});
+  if(!response.ok)throw Error('PDF 讀取失敗');
+  const bytes=await response.arrayBuffer(),pdf=await pdfjsLib.getDocument({data:bytes}).promise,page=await pdf.getPage(1);
+  const viewport=page.getViewport({scale:1}),scale=Math.min(2,Math.max(.5,240/viewport.height));
+  const scaled=page.getViewport({scale}),canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
+  canvas.width=Math.ceil(scaled.width);canvas.height=Math.ceil(scaled.height);
+  await page.render({canvasContext:ctx,viewport:scaled}).promise;
+  holder.replaceChildren(canvas);
+ }catch(e){holder.innerHTML='<div class="loading">第一頁預覽暫時無法載入<br>可直接下載或分享 PDF</div>'}
+}
+function downloadBlob(blob,name){
+ const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name||'DM.pdf';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+}
+async function getPdf(item){
+ const response=await fetch(fileUrl(item.storage_path),{cache:'no-store'});
+ if(!response.ok)throw Error('PDF 下載失敗，請稍後再試。');
+ return await response.blob();
+}
+async function sharePdf(item){
+ const blob=await getPdf(item),name=(item.file_name||`${item.title}.pdf`).replace(/[\\/:*?"<>|]/g,'_');
+ const file=new File([blob],name,{type:'application/pdf'});
+ if(navigator.share&&navigator.canShare&&navigator.canShare({files:[file]})){
+  await navigator.share({files:[file],title:item.title});
+ }else{
+  downloadBlob(blob,name);
+  alert('目前瀏覽器不支援直接分享檔案，已下載 PDF。請在分享目的 App 中選取這個 PDF 附件。');
+ }
+}
+async function handleAction(action,id,button){
+ const item=all.find(x=>x.id===id);if(!item)return;
+ const old=button.textContent;button.disabled=true;button.textContent=action==='share'?'準備 PDF…':'下載中…';
+ try{
+  const blob=await getPdf(item),name=(item.file_name||`${item.title}.pdf`).replace(/[\\/:*?"<>|]/g,'_');
+  if(action==='share'){
+   const file=new File([blob],name,{type:'application/pdf'});
+   if(navigator.share&&navigator.canShare&&navigator.canShare({files:[file]}))await navigator.share({files:[file],title:item.title});
+   else{downloadBlob(blob,name);alert('此瀏覽器不支援直接分享 PDF 檔案，已先下載。請從分享目的 App 選取 PDF 附件。')}
+  }else downloadBlob(blob,name);
+ }catch(e){if(e.name!=='AbortError')alert(e.message||'操作失敗。')}
+ finally{button.disabled=false;button.textContent=old}
+}
+$('dmContent').addEventListener('click',e=>{
+ const b=e.target.closest('button[data-action]');if(!b)return;
+ handleAction(b.dataset.action,b.dataset.id,b);
+});
+$('search').addEventListener('input',render);$('category').addEventListener('change',render);
+(async()=>{
+ try{
+  const {data,error}=await sb.from('dm_library').select('id,title,category,storage_path,file_name,sort_order,created_at').eq('is_active',true).order('sort_order').order('created_at');
+  if(error)throw error;all=data||[];
+  const cats=[...new Set(all.map(x=>x.category||'其他'))];
+  $('category').innerHTML='<option value="">全部分類</option>'+cats.map(c=>`<option value="${esc(c)}">${esc(c)}</option>`).join('');
+  render();
+ }catch(e){$('dmContent').innerHTML=`<div class="empty">DM 清單載入失敗：${esc(e.message||String(e))}<br>請確認已執行 dm-library.sql。</div>`}
+})();
+})();
+</script>
+<footer class="site-version" aria-label="網站版本">版本載入中…</footer>
+</body></html>

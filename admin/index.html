@@ -19,7 +19,7 @@
 @media(max-width:600px){.surgery-edit-grid{grid-template-columns:1fr}.surgery-edit-grid .wide{grid-column:auto}}
 .site-version{padding:12px 16px 18px;text-align:center;color:#aeb8c4;font-size:11px;letter-spacing:.4px;line-height:1.4;user-select:none}
 /* Keep the surgery management panel aligned with the other admin pages */
-#surgeryPanel{width:min(calc(100% - 32px),900px);max-width:900px;margin-left:auto;margin-right:auto;}
+#surgeryPanel,#dmPanel{width:min(calc(100% - 32px),900px);max-width:900px;margin-left:auto;margin-right:auto;}
 
 .comparison-thumb-item{display:flex;flex-direction:column;align-items:center;gap:4px;padding:5px;border:1px solid var(--line);border-radius:8px;background:#fff;min-width:78px}
 .comparison-thumb-item img{width:90px;height:66px;object-fit:contain;border:0;border-radius:4px;background:#f8fafc}
@@ -35,7 +35,7 @@
 <button class="admin-tab active" data-target="adminPanel">年度費率</button>
 <button class="admin-tab" data-target="claimsPanel">理賠案例</button>
 <button class="admin-tab" data-target="comparisonsPanel">比較表</button>
-<button class="admin-tab" data-target="surgeryPanel">手術資料</button>
+<button class="admin-tab" data-target="surgeryPanel">手術資料</button>\n<button class="admin-tab" data-target="dmPanel">DM 專區</button>
 </nav>
 <section class="panel hide" id="adminPanel"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><h2 style="margin:0">年度費率管理</h2><button class="btn secondary" id="logout" style="margin:0">登出</button></div><p class="muted">CSV 欄位：rate_year,age,male_rate,female_rate。每個年度需包含 0～99 歲共 100 筆資料。匯入同一年度會更新該年度資料，不會影響其他年度。</p><div class="grid"><div class="field"><label>費率年度（民國）</label><input id="year" type="number" min="1" max="300" value="115"></div><div class="field"><label>選擇 CSV 檔案</label><input id="csv" type="file" accept=".csv,text/csv"></div></div><button class="btn secondary" id="template">下載 CSV 範本</button><button class="btn" id="import">檢查並匯入費率</button><div class="msg" id="importMsg"></div><div style="margin-top:20px"><h2>已建檔年度</h2><div class="tablewrap"><table><thead><tr><th>年度</th><th>年齡筆數</th><th>最後更新</th></tr></thead><tbody id="years"></tbody></table></div></div></section>
 <section class="panel hide" id="claimsPanel"><h2>理賠案例管理</h2>
@@ -99,8 +99,8 @@
 <script>
 const $=id=>document.getElementById(id);let sb=null;function say(id,msg,ok){$(id).textContent=msg;$(id).className='msg '+(ok?'good':'bad')}
 function init(){const c=window.SUPABASE_CONFIG||{};if(!c.url||!c.anonKey||c.url.includes('YOUR_')){say('loginMsg','尚未設定 Supabase。請先複製 config.example.js 為 config.js 並填入專案 URL 與 anon key。',false);$('login').disabled=true;return}sb=window.supabase.createClient(c.url,c.anonKey);sb.auth.getSession().then(({data})=>{if(data.session)showAdmin()})}
-async function activateAdminTab(id){['adminPanel','claimsPanel','comparisonsPanel','surgeryPanel'].forEach(x=>$(x).classList.toggle('hide',x!==id));document.querySelectorAll('.admin-tab').forEach(b=>b.classList.toggle('active',b.dataset.target===id));if(id==='surgeryPanel')loadSurgeryRows()}
-async function showAdmin(){const {data:{user}}=await sb.auth.getUser();if(!user)return;const {data,error}=await sb.from('admin_users').select('user_id').eq('user_id',user.id).maybeSingle();if(error||!data){await sb.auth.signOut();say('loginMsg','此帳號沒有管理權限。',false);return}$('loginPanel').classList.add('hide');$('adminTabs').classList.remove('hide');activateAdminTab('adminPanel');loadYears();loadClaims();loadComparisons()}
+async function activateAdminTab(id){['adminPanel','claimsPanel','comparisonsPanel','surgeryPanel','dmPanel'].forEach(x=>$(x).classList.toggle('hide',x!==id));document.querySelectorAll('.admin-tab').forEach(b=>b.classList.toggle('active',b.dataset.target===id));if(id==='surgeryPanel')loadSurgeryRows();if(id==='dmPanel')loadDMs()}
+async function showAdmin(){const {data:{user}}=await sb.auth.getUser();if(!user)return;const {data,error}=await sb.from('admin_users').select('user_id').eq('user_id',user.id).maybeSingle();if(error||!data){await sb.auth.signOut();say('loginMsg','此帳號沒有管理權限。',false);return}$('loginPanel').classList.add('hide');$('adminTabs').classList.remove('hide');activateAdminTab('adminPanel');loadYears();loadClaims();loadComparisons();loadDMs()}
 $('login').onclick=async()=>{say('loginMsg','登入中…',true);const {error}=await sb.auth.signInWithPassword({email:$('email').value,password:$('password').value});if(error){say('loginMsg',error.message,false);return}await showAdmin()};$('logout').onclick=async()=>{await sb.auth.signOut();['adminTabs','adminPanel','claimsPanel','comparisonsPanel','surgeryPanel'].forEach(x=>$(x).classList.add('hide'));$('loginPanel').classList.remove('hide')};
 document.querySelectorAll('.admin-tab').forEach(b=>b.addEventListener('click',()=>activateAdminTab(b.dataset.target)));
 async function loadYears(){const {data,error}=await sb.from('genesis_risk_rates').select('rate_year,age,updated_at').order('rate_year').order('age');if(error){say('importMsg',error.message,false);return}const map={};(data||[]).forEach(r=>{let y=Number(r.rate_year);map[y]??={count:0,updated:r.updated_at};map[y].count++;if(r.updated_at>map[y].updated)map[y].updated=r.updated_at});$('years').innerHTML=Object.keys(map).sort((a,b)=>b-a).map(y=>`<tr><td>民國 ${y} 年</td><td>${map[y].count}/100</td><td>${new Date(map[y].updated).toLocaleString('zh-TW')}</td></tr>`).join('')||'<tr><td colspan="3">尚無資料</td></tr>'}
@@ -206,4 +206,62 @@ $('surgeryModalClose').onclick=closeSurgeryEditor;$('surgeryModalCancel').onclic
 $('surgerySearch').addEventListener('input',renderSurgeryRows);$('surgeryProductFilter').addEventListener('change',()=>{populateSurgeryCategoryFilter();renderSurgeryRows()});$('surgeryKindFilter').addEventListener('change',renderSurgeryRows);$('surgeryCategoryFilter').addEventListener('change',renderSurgeryRows);$('surgeryRefresh').onclick=loadSurgeryRows;
 $('surgeryPreview').onclick=async()=>{try{const f=$('surgeryCsv').files[0];if(!f)throw Error('請先選擇 CSV。');const rows=parseSurgeryCSV(await f.text());const data=await fetchAllSurgeryRows();const map=new Map(data.map(x=>[surgeryKey(fromSurgeryDB(x)),x]));let add=0,change=0,same=0;surgeryPending=[];for(const x of rows){const old=map.get(surgeryKey(x));if(!old){add++;surgeryPending.push(x)}else{const a=toSurgeryDB(x),diff=Object.keys(a).some(k=>String(a[k]??'')!==String(old[k]??''));if(diff){change++;surgeryPending.push(x)}else same++}}$('surgeryPreviewArea').innerHTML=`<p><b>CSV ${rows.length.toLocaleString()} 筆</b>｜新增 <b>${add}</b> 筆｜修改 <b>${change}</b> 筆｜未變更 ${same} 筆</p><p class="muted">資料庫中有、CSV 中沒有的資料不會刪除。</p>`;$('surgeryApply').disabled=surgeryPending.length===0;surgerySay(`預覽完成：新增 ${add}、修改 ${change}、未變更 ${same}。${surgeryPending.length?'確認內容無誤後再按「確認匯入」。':'沒有需要匯入的異動。'}`)}catch(e){surgeryPending=[];$('surgeryApply').disabled=true;surgerySay(e.message||String(e),false)}};
 $('surgeryApply').onclick=async()=>{if(!surgeryPending.length)return;if(!confirm(`確認將 ${surgeryPending.length} 筆新增／修改資料寫入資料庫？不會刪除其他資料。`))return;try{$('surgeryApply').disabled=true;const payload=surgeryPending.map(toSurgeryDB);for(let i=0;i<payload.length;i+=500){const {error}=await sb.from('surgery_items').upsert(payload.slice(i,i+500),{onConflict:'product_name,item_type,classification,item_code,item_name'});if(error)throw error}const {data:{user}}=await sb.auth.getUser();const batch=await sb.from('surgery_import_batches').insert({file_name:$('surgeryCsv').files[0]?.name||'browser-upload.csv',total_rows:payload.length,inserted_or_updated:payload.length,created_by:user?.id||null});if(batch.error)throw batch.error;surgerySay(`匯入完成，共新增／更新 ${payload.length} 筆；已寫入匯入紀錄。`);surgeryPending=[];$('surgeryPreviewArea').innerHTML='';await loadSurgeryRows()}catch(e){surgerySay('匯入中止：'+(e.message||String(e)),false);$('surgeryApply').disabled=false}};
+
+// DM 專區管理：公開讀取，寫入僅限 admin_users。
+const DM_BUCKET='dm-library';
+let dmRows=[];
+function dmSay(message,ok=true){$('dmMsg').textContent=message;$('dmMsg').className='msg '+(ok?'good':'bad')}
+async function loadDMs(){
+ const {data,error}=await sb.from('dm_library').select('*').order('sort_order').order('created_at');
+ if(error){dmSay('讀取 DM 失敗：'+error.message+'。請先執行 dm-library.sql。',false);return}
+ dmRows=data||[];
+ $('dmList').innerHTML=dmRows.map((d,i)=>`<div class="comparison-item"><div><b>${safeText(d.title)}</b><small>${safeText(d.category)}｜${d.is_active?'公開上架':'已下架'}｜PDF</small><small>${safeText(d.file_name||'')}</small></div><div class="actions"><button class="btn secondary" style="margin:0" onclick="moveDM('${d.id}',-1)" ${i===0?'disabled':''}>上移</button><button class="btn secondary" style="margin:0" onclick="moveDM('${d.id}',1)" ${i===dmRows.length-1?'disabled':''}>下移</button><button class="btn secondary" style="margin:0" onclick="editDM('${d.id}')">編輯</button><button class="btn secondary" style="margin:0" onclick="toggleDM('${d.id}')">${d.is_active?'下架':'上架'}</button><button class="btn danger" style="margin:0" onclick="deleteDM('${d.id}')">刪除</button></div></div>`).join('')||'<p class="muted">目前尚無 DM。</p>';
+}
+$('dmUpload').onclick=async()=>{
+ const files=[...$('dmFiles').files],category=$('dmCategory').value.trim()||'其他';
+ try{
+  if(!files.length)throw Error('請先選擇 PDF 檔案。');
+  if(files.some(f=>f.type!=='application/pdf'&&!f.name.toLowerCase().endsWith('.pdf')))throw Error('僅支援 PDF 檔案。');
+  if(files.some(f=>f.size>50*1024*1024))throw Error('單一 PDF 不可超過 50 MB。');
+  $('dmUpload').disabled=true;dmSay('正在上傳 PDF…');
+  let order=dmRows.length;
+  for(const f of files){
+   const path=`${crypto.randomUUID()}.pdf`;
+   const {error:uploadError}=await sb.storage.from(DM_BUCKET).upload(path,f,{cacheControl:'3600',upsert:false,contentType:'application/pdf'});
+   if(uploadError)throw uploadError;
+   const title=f.name.replace(/\\.pdf$/i,'');
+   const {error:insertError}=await sb.from('dm_library').insert({title,category,storage_path:path,file_name:f.name,sort_order:++order,is_active:true});
+   if(insertError){await sb.storage.from(DM_BUCKET).remove([path]);throw insertError}
+  }
+  $('dmFiles').value='';dmSay(`完成：已新增 ${files.length} 個 PDF。`);await loadDMs();
+ }catch(e){dmSay(e.message||String(e),false)}finally{$('dmUpload').disabled=false}
+};
+window.editDM=id=>{const d=dmRows.find(x=>x.id===id);if(!d)return;$('dmEditId').value=id;$('dmEditTitleInput').value=d.title;$('dmEditCategory').value=d.category;$('dmEditMsg').textContent='';$('dmEditModal').classList.remove('hide')};
+function closeDMEditor(){$('dmEditModal').classList.add('hide');$('dmEditId').value=''}
+$('dmEditClose').onclick=closeDMEditor;$('dmEditCancel').onclick=closeDMEditor;
+$('dmEditSave').onclick=async()=>{
+ const id=$('dmEditId').value,title=$('dmEditTitleInput').value.trim(),category=$('dmEditCategory').value.trim()||'其他';
+ const msg=$('dmEditMsg');msg.className='msg';
+ if(!title){msg.textContent='請輸入 DM 名稱。';msg.classList.add('bad');return}
+ const {error}=await sb.from('dm_library').update({title,category,updated_at:new Date().toISOString()}).eq('id',id);
+ if(error){msg.textContent=error.message;msg.classList.add('bad');return}
+ closeDMEditor();dmSay('DM 資料已更新。');await loadDMs();
+};
+window.toggleDM=async id=>{const d=dmRows.find(x=>x.id===id);if(!d)return;const {error}=await sb.from('dm_library').update({is_active:!d.is_active,updated_at:new Date().toISOString()}).eq('id',id);if(error){dmSay(error.message,false);return}dmSay(d.is_active?'DM 已下架。':'DM 已上架。');await loadDMs()};
+window.moveDM=async(id,delta)=>{
+ const i=dmRows.findIndex(x=>x.id===id),j=i+delta;if(i<0||j<0||j>=dmRows.length)return;
+ const arr=[...dmRows];[arr[i],arr[j]]=[arr[j],arr[i]];
+ for(let k=0;k<arr.length;k++){const {error}=await sb.from('dm_library').update({sort_order:k+1,updated_at:new Date().toISOString()}).eq('id',arr[k].id);if(error){dmSay('排序儲存失敗：'+error.message,false);await loadDMs();return}}
+ dmSay('DM 順序已更新。');await loadDMs();
+};
+window.deleteDM=async id=>{
+ if(!confirm('確定刪除此 DM PDF？此操作無法復原。'))return;
+ const d=dmRows.find(x=>x.id===id);if(!d)return;
+ const {error:storageError}=await sb.storage.from(DM_BUCKET).remove([d.storage_path]);
+ if(storageError){dmSay('刪除 PDF 失敗：'+storageError.message,false);return}
+ const {error}=await sb.from('dm_library').delete().eq('id',id);
+ if(error){dmSay('檔案已刪除，但資料列刪除失敗：'+error.message,false);return}
+ dmSay('DM 已刪除。');await loadDMs();
+};
+
 init();</script><footer class="site-version" aria-label="網站版本">版本載入中…</footer></body></html>
