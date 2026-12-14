@@ -26,7 +26,7 @@ h3{font-size:15px;line-height:1.45;margin:9px 0 5px;overflow-wrap:anywhere;displ
 .modal.open{display:flex}.modal-panel{width:min(100%,1000px);height:min(92vh,900px);background:#fff;border-radius:14px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 20px 60px #0005}
 .modal-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line)}
 .modal-title{font-size:15px;font-weight:800;overflow-wrap:anywhere}
-.modal-close{border:0;border-radius:8px;background:#eaf2fa;color:var(--navy);padding:9px 14px;font-weight:800;cursor:pointer}
+.modal-head-actions{display:flex;align-items:center;gap:8px;flex-shrink:0}.modal-share{border:0;border-radius:8px;background:var(--blue);color:#fff;padding:9px 14px;font-weight:800;cursor:pointer}.modal-share:disabled{opacity:.6;cursor:wait}.modal-close{border:0;border-radius:8px;background:#eaf2fa;color:var(--navy);padding:9px 14px;font-weight:800;cursor:pointer}
 .modal-frame{width:100%;height:100%;border:0;background:#edf2f7}
 body.modal-lock{overflow:hidden}
 @media(max-width:760px){.cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.info{padding:11px;min-height:145px}}
@@ -43,7 +43,7 @@ body.modal-lock{overflow:hidden}
 </main>
 <div class="modal" id="pdfModal" role="dialog" aria-modal="true" aria-labelledby="pdfModalTitle">
  <div class="modal-panel">
-  <div class="modal-head"><div class="modal-title" id="pdfModalTitle">PDF 預覽</div><button class="modal-close" type="button" id="pdfModalClose">關閉</button></div>
+  <div class="modal-head"><div class="modal-title" id="pdfModalTitle">PDF 預覽</div><div class="modal-head-actions"><button class="modal-share" type="button" id="pdfModalShare">分享檔案</button><button class="modal-close" type="button" id="pdfModalClose">關閉</button></div></div>
   <iframe class="modal-frame" id="pdfFrame" title="PDF 預覽" src="about:blank"></iframe>
  </div>
 </div>
@@ -59,7 +59,7 @@ const cfg=window.SUPABASE_CONFIG||{};
 if(!cfg.url||!cfg.anonKey){$('dmContent').innerHTML='<div class="empty">網站尚未設定 Supabase 連線。</div>';return}
 const sb=window.supabase.createClient(cfg.url,cfg.anonKey),BUCKET='dm-library';
 if(window.pdfjsLib)pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-let all=[];
+let all=[],previewItem=null;
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function fileUrl(path){return sb.storage.from(BUCKET).getPublicUrl(path).data.publicUrl}
 function filtered(){
@@ -75,16 +75,25 @@ function render(){
 }
 function openPreview(item){
  const modal=$('pdfModal'),frame=$('pdfFrame');
+ previewItem=item;
  $('pdfModalTitle').textContent=item.title||'PDF 預覽';
  // 使用公開 PDF URL 直接交由瀏覽器內建 PDF 檢視器開啟，不建立下載。
  frame.src=fileUrl(item.storage_path)+'#toolbar=1&navpanes=0';
  modal.classList.add('open');document.body.classList.add('modal-lock');
 }
 function closePreview(){
- $('pdfModal').classList.remove('open');$('pdfFrame').src='about:blank';
+ $('pdfModal').classList.remove('open');$('pdfFrame').src='about:blank';previewItem=null;
  document.body.classList.remove('modal-lock');
 }
 $('pdfModalClose').addEventListener('click',closePreview);
+$('pdfModalShare').addEventListener('click',async()=>{
+ const item=previewItem;if(!item)return;
+ const button=$('pdfModalShare'),old=button.textContent;
+ button.disabled=true;button.textContent='準備分享…';
+ try{await sharePdf(item)}
+ catch(e){if(e.name!=='AbortError')alert(e.message||'分享失敗。')}
+ finally{button.disabled=false;button.textContent=old}
+});
 $('pdfModal').addEventListener('click',e=>{if(e.target===$('pdfModal'))closePreview()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closePreview()});
 async function getPdf(item){
@@ -96,7 +105,8 @@ async function sharePdf(item){
  const blob=await getPdf(item),name=(item.file_name||`${item.title}.pdf`).replace(/[\\/:*?"<>|]/g,'_');
  const file=new File([blob],name,{type:'application/pdf'});
  if(navigator.share&&navigator.canShare&&navigator.canShare({files:[file]})){
-  await navigator.share({files:[file],title:item.title});
+  // 僅傳送 PDF 附件，不額外附加 title 或 text 文字。
+  await navigator.share({files:[file]});
  }else{
   alert('目前瀏覽器不支援直接分享 PDF 檔案，因此無法在不下載的情況下分享附件。請改用支援檔案分享的 iPhone Safari 或 Android Chrome。');
  }
