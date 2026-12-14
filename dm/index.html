@@ -27,7 +27,7 @@ h3{font-size:15px;line-height:1.45;margin:9px 0 5px;overflow-wrap:anywhere;displ
 .modal-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line)}
 .modal-title{font-size:15px;font-weight:800;overflow-wrap:anywhere}
 .modal-head-actions{display:flex;align-items:center;gap:8px;flex-shrink:0}.modal-share{border:0;border-radius:8px;background:var(--blue);color:#fff;padding:9px 14px;font-weight:800;cursor:pointer}.modal-share:disabled{opacity:.6;cursor:wait}.modal-close{border:0;border-radius:8px;background:#eaf2fa;color:var(--navy);padding:9px 14px;font-weight:800;cursor:pointer}
-.modal-frame{width:100%;height:100%;border:0;background:#edf2f7}
+.pdf-pages{flex:1;min-height:0;overflow:auto;background:#e8edf3;padding:14px;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}.pdf-pages .pdf-page{display:block;width:100%;height:auto;max-width:900px;margin:0 auto 14px;background:#fff;box-shadow:0 2px 9px #0002}.pdf-loading,.pdf-error{padding:28px 14px;text-align:center;color:var(--muted);font-size:14px}
 body.modal-lock{overflow:hidden}
 @media(max-width:760px){.cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.info{padding:11px;min-height:145px}}
 @media(max-width:520px){.hero{padding:25px 16px}.wrap{width:min(100% - 24px,1000px)}.actions{gap:6px}.actions .btn{font-size:11px;padding:7px 4px;min-height:36px}}
@@ -44,7 +44,7 @@ body.modal-lock{overflow:hidden}
 <div class="modal" id="pdfModal" role="dialog" aria-modal="true" aria-labelledby="pdfModalTitle">
  <div class="modal-panel">
   <div class="modal-head"><div class="modal-title" id="pdfModalTitle">PDF 預覽</div><div class="modal-head-actions"><button class="modal-share" type="button" id="pdfModalShare">分享檔案</button><button class="modal-close" type="button" id="pdfModalClose">關閉</button></div></div>
-  <iframe class="modal-frame" id="pdfFrame" title="PDF 預覽" src="about:blank"></iframe>
+  <div class="pdf-pages" id="pdfPages" aria-label="PDF 多頁預覽"><div class="pdf-loading">準備載入 PDF…</div></div>
  </div>
 </div>
 <footer class="footer">DM 資料由管理員維護｜<span class="site-version">版本載入中…</span></footer>
@@ -59,7 +59,7 @@ const cfg=window.SUPABASE_CONFIG||{};
 if(!cfg.url||!cfg.anonKey){$('dmContent').innerHTML='<div class="empty">網站尚未設定 Supabase 連線。</div>';return}
 const sb=window.supabase.createClient(cfg.url,cfg.anonKey),BUCKET='dm-library';
 if(window.pdfjsLib)pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-let all=[],previewItem=null;
+let all=[],previewItem=null,previewDoc=null,previewTask=null;
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function fileUrl(path){return sb.storage.from(BUCKET).getPublicUrl(path).data.publicUrl}
 function filtered(){
@@ -73,16 +73,43 @@ function render(){
  rows.forEach(x=>{if(!groups.has(x.category))groups.set(x.category,[]);groups.get(x.category).push(x)});
  $('dmContent').innerHTML=[...groups].map(([cat,items])=>`<section class="group"><h2>${esc(cat)}</h2><div class="cards">${items.map(x=>`<article class="card" data-id="${esc(x.id)}"><div class="info"><span class="tag">PDF</span><h3>${esc(x.title)}</h3><div class="actions"><button class="btn" type="button" data-action="share" data-id="${esc(x.id)}">分享</button><button class="btn secondary" type="button" data-action="preview" data-id="${esc(x.id)}">預覽 PDF</button></div></div></article>`).join('')}</div></section>`).join('');
 }
-function openPreview(item){
- const modal=$('pdfModal'),frame=$('pdfFrame');
+async function openPreview(item){
+ const modal=$('pdfModal'),pages=$('pdfPages');
  previewItem=item;
  $('pdfModalTitle').textContent=item.title||'PDF 預覽';
- // 使用公開 PDF URL 直接交由瀏覽器內建 PDF 檢視器開啟，不建立下載。
- frame.src=fileUrl(item.storage_path)+'#toolbar=1&navpanes=0';
+ pages.innerHTML='<div class="pdf-loading">正在載入 PDF…</div>';
  modal.classList.add('open');document.body.classList.add('modal-lock');
+ try{
+  if(!window.pdfjsLib)throw new Error('PDF 預覽元件載入失敗，請重新整理頁面。');
+  previewTask=pdfjsLib.getDocument({url:fileUrl(item.storage_path),withCredentials:false});
+  previewDoc=await previewTask.promise;
+  if(previewItem!==item)return;
+  pages.innerHTML='';
+  for(let pageNo=1;pageNo<=previewDoc.numPages;pageNo++){
+   if(previewItem!==item)return;
+   const page=await previewDoc.getPage(pageNo);
+   const base=page.getViewport({scale:1});
+   const available=Math.max(280,pages.clientWidth-28);
+   const scale=available/base.width;
+   const viewport=page.getViewport({scale});
+   const canvas=document.createElement('canvas');canvas.className='pdf-page';
+   const dpr=Math.min(window.devicePixelRatio||1,2);
+   canvas.width=Math.floor(viewport.width*dpr);canvas.height=Math.floor(viewport.height*dpr);
+   canvas.style.width=Math.floor(viewport.width)+'px';canvas.style.maxWidth='100%';
+   pages.appendChild(canvas);
+   const ctx=canvas.getContext('2d',{alpha:false});
+   await page.render({canvasContext:ctx,viewport,transform:dpr===1?null:[dpr,0,0,dpr,0,0]}).promise;
+   page.cleanup();
+  }
+ }catch(err){
+  if(previewItem===item)pages.innerHTML='<div class="pdf-error">PDF 載入失敗：'+esc(err&&err.message||'請稍後再試')+'</div>';
+ }
 }
 function closePreview(){
- $('pdfModal').classList.remove('open');$('pdfFrame').src='about:blank';previewItem=null;
+ $('pdfModal').classList.remove('open');$('pdfPages').innerHTML='<div class="pdf-loading">準備載入 PDF…</div>';
+ previewItem=null;
+ if(previewDoc){previewDoc.destroy();previewDoc=null;}
+ if(previewTask){try{previewTask.destroy();}catch(e){}previewTask=null;}
  document.body.classList.remove('modal-lock');
 }
 $('pdfModalClose').addEventListener('click',closePreview);
