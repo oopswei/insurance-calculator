@@ -104,6 +104,11 @@ function closePreview(){
 $('pdfModalClose').addEventListener('click',closePreview);
 $('pdfModal').addEventListener('click',e=>{if(e.target===$('pdfModal'))closePreview()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closePreview()});
+async function getPdf(item){
+ const response=await fetch(fileUrl(item.storage_path),{cache:'no-store'});
+ if(!response.ok)throw Error('PDF 讀取失敗，請稍後再試。');
+ return await response.blob();
+}
 async function sharePdf(item){
  const blob=await getPdf(item),name=(item.file_name||`${item.title}.pdf`).replace(/[\\/:*?"<>|]/g,'_');
  const file=new File([blob],name,{type:'application/pdf'});

@@ -247,50 +247,59 @@ $('surgeryApply').onclick=async()=>{if(!surgeryPending.length)return;if(!confirm
 const DM_BUCKET='dm-library';
 let dmRows=[];
 function dmSay(message,ok=true){const el=$('dmMsg');if(!el){console[ok?'log':'error'](message);return}el.textContent=message;el.className='msg '+(ok?'good':'bad')}
+function renderDMList(){
+ const list=$('dmList');
+ if(!dmRows.length){list.innerHTML='<p class="muted">目前尚無 DM。</p>';return}
+ const groups=[];
+ dmRows.forEach(d=>{let g=groups.find(x=>x.category===d.category);if(!g){g={category:d.category,items:[]};groups.push(g)}g.items.push(d)});
+ list.innerHTML=groups.map(g=>`<section class="dm-sort-category" draggable="true" data-dm-category="${safeText(g.category)}" style="border:1px solid var(--line);border-radius:10px;padding:10px;margin:10px 0;background:var(--surface,#fff)">
+  <div class="dm-sort-category-head" style="font-weight:800;padding:5px 4px 10px;cursor:grab;display:flex;align-items:center;gap:8px"><span aria-hidden="true">⠿</span>${safeText(g.category)} <small class="muted">（${g.items.length} 份）— 拖曳分類調整順序</small></div>
+  <div class="dm-sort-items">${g.items.map(d=>`<div class="comparison-item dm-sort-item" draggable="true" data-dm-id="${d.id}" data-dm-category="${safeText(g.category)}" style="cursor:grab">
+   <div><b>⠿ ${safeText(d.title)}</b><small>${safeText(d.category)}｜${d.is_active?'公開上架':'已下架'}｜PDF</small><small>${safeText(d.file_name||'')}</small></div>
+   <div class="actions"><button class="btn secondary" style="margin:0" onclick="editDM('${d.id}')">編輯</button><button class="btn secondary" style="margin:0" onclick="toggleDM('${d.id}')">${d.is_active?'下架':'上架'}</button><button class="btn danger" style="margin:0" onclick="deleteDM('${d.id}')">刪除</button></div>
+  </div>`).join('')}</div></section>`).join('');
+}
 async function loadDMs(){
  const list=$('dmList');if(!list)return;
  const {data,error}=await sb.from('dm_library').select('*').order('sort_order').order('created_at');
  if(error){dmSay('讀取 DM 失敗：'+error.message+'。請先執行 dm-library.sql。',false);return}
- dmRows=data||[];
- list.innerHTML=dmRows.map((d,i)=>`<div class="comparison-item"><div><b>${safeText(d.title)}</b><small>${safeText(d.category)}｜${d.is_active?'公開上架':'已下架'}｜PDF</small><small>${safeText(d.file_name||'')}</small></div><div class="actions"><button class="btn secondary" style="margin:0" onclick="moveDM('${d.id}',-1)" ${i===0?'disabled':''}>上移</button><button class="btn secondary" style="margin:0" onclick="moveDM('${d.id}',1)" ${i===dmRows.length-1?'disabled':''}>下移</button><button class="btn secondary" style="margin:0" onclick="editDM('${d.id}')">編輯</button><button class="btn secondary" style="margin:0" onclick="toggleDM('${d.id}')">${d.is_active?'下架':'上架'}</button><button class="btn danger" style="margin:0" onclick="deleteDM('${d.id}')">刪除</button></div></div>`).join('')||'<p class="muted">目前尚無 DM。</p>';
+ dmRows=data||[];renderDMList();
 }
-$('dmUpload').onclick=async()=>{
- const files=[...$('dmFiles').files],category=$('dmCategory').value.trim()||'其他';
- try{
-  if(!files.length)throw Error('請先選擇 PDF 檔案。');
-  if(files.some(f=>f.type!=='application/pdf'&&!f.name.toLowerCase().endsWith('.pdf')))throw Error('僅支援 PDF 檔案。');
-  if(files.some(f=>f.size>50*1024*1024))throw Error('單一 PDF 不可超過 50 MB。');
-  $('dmUpload').disabled=true;dmSay('正在上傳 PDF…');
-  let order=dmRows.length;
-  for(const f of files){
-   const path=`${crypto.randomUUID()}.pdf`;
-   const {error:uploadError}=await sb.storage.from(DM_BUCKET).upload(path,f,{cacheControl:'3600',upsert:false,contentType:'application/pdf'});
-   if(uploadError)throw uploadError;
-   const title=f.name.replace(/\\.pdf$/i,'');
-   const {error:insertError}=await sb.from('dm_library').insert({title,category,storage_path:path,file_name:f.name,sort_order:++order,is_active:true});
-   if(insertError){await sb.storage.from(DM_BUCKET).remove([path]);throw insertError}
-  }
-  $('dmFiles').value='';dmSay(`完成：已新增 ${files.length} 個 PDF。`);await loadDMs();
- }catch(e){dmSay(e.message||String(e),false)}finally{$('dmUpload').disabled=false}
-};
-window.editDM=id=>{const d=dmRows.find(x=>x.id===id);if(!d)return;$('dmEditId').value=id;$('dmEditTitleInput').value=d.title;$('dmEditCategory').value=d.category;$('dmEditMsg').textContent='';$('dmEditModal').classList.remove('hide')};
-function closeDMEditor(){$('dmEditModal').classList.add('hide');$('dmEditId').value=''}
-$('dmEditClose').onclick=closeDMEditor;$('dmEditCancel').onclick=closeDMEditor;
-$('dmEditSave').onclick=async()=>{
- const id=$('dmEditId').value,title=$('dmEditTitleInput').value.trim(),category=$('dmEditCategory').value.trim()||'其他';
- const msg=$('dmEditMsg');msg.className='msg';
- if(!title){msg.textContent='請輸入 DM 名稱。';msg.classList.add('bad');return}
- const {error}=await sb.from('dm_library').update({title,category,updated_at:new Date().toISOString()}).eq('id',id);
- if(error){msg.textContent=error.message;msg.classList.add('bad');return}
- closeDMEditor();dmSay('DM 資料已更新。');await loadDMs();
-};
-window.toggleDM=async id=>{const d=dmRows.find(x=>x.id===id);if(!d)return;const {error}=await sb.from('dm_library').update({is_active:!d.is_active,updated_at:new Date().toISOString()}).eq('id',id);if(error){dmSay(error.message,false);return}dmSay(d.is_active?'DM 已下架。':'DM 已上架。');await loadDMs()};
-window.moveDM=async(id,delta)=>{
- const i=dmRows.findIndex(x=>x.id===id),j=i+delta;if(i<0||j<0||j>=dmRows.length)return;
- const arr=[...dmRows];[arr[i],arr[j]]=[arr[j],arr[i]];
- for(let k=0;k<arr.length;k++){const {error}=await sb.from('dm_library').update({sort_order:k+1,updated_at:new Date().toISOString()}).eq('id',arr[k].id);if(error){dmSay('排序儲存失敗：'+error.message,false);await loadDMs();return}}
- dmSay('DM 順序已更新。');await loadDMs();
-};
+let dmDrag=null;
+$('dmList').addEventListener('dragstart',e=>{
+ const item=e.target.closest('.dm-sort-item'),category=e.target.closest('.dm-sort-category');
+ if(item){dmDrag={type:'item',id:item.dataset.dmId,category:item.dataset.dmCategory};e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',item.dataset.dmId);item.style.opacity='.45'}
+ else if(category&&e.target.closest('.dm-sort-category-head')){dmDrag={type:'category',category:category.dataset.dmCategory};e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',category.dataset.dmCategory);category.style.opacity='.45'}
+ else{e.preventDefault()}
+});
+$('dmList').addEventListener('dragend',()=>{document.querySelectorAll('.dm-sort-item,.dm-sort-category').forEach(el=>el.style.opacity='1');dmDrag=null});
+$('dmList').addEventListener('dragover',e=>{
+ if(!dmDrag)return;
+ const item=e.target.closest('.dm-sort-item'),category=e.target.closest('.dm-sort-category');
+ if(dmDrag.type==='item'&&item&&item.dataset.dmCategory===dmDrag.category){e.preventDefault();e.dataTransfer.dropEffect='move'}
+ if(dmDrag.type==='category'&&category){e.preventDefault();e.dataTransfer.dropEffect='move'}
+});
+$('dmList').addEventListener('drop',async e=>{
+ if(!dmDrag)return;
+ const drag={...dmDrag},targetItem=e.target.closest('.dm-sort-item'),targetCategory=e.target.closest('.dm-sort-category');
+ let groups=[];dmRows.forEach(d=>{let g=groups.find(x=>x.category===d.category);if(!g){g={category:d.category,items:[]};groups.push(g)}g.items.push(d)});
+ if(drag.type==='item'&&targetItem&&targetItem.dataset.dmCategory===drag.category){
+  e.preventDefault();const g=groups.find(x=>x.category===drag.category),from=g.items.findIndex(x=>x.id===drag.id),to=g.items.findIndex(x=>x.id===targetItem.dataset.dmId);
+  if(from>=0&&to>=0){const [moved]=g.items.splice(from,1);g.items.splice(to,0,moved)}
+ }else if(drag.type==='category'&&targetCategory){
+  e.preventDefault();const from=groups.findIndex(x=>x.category===drag.category),to=groups.findIndex(x=>x.category===targetCategory.dataset.dmCategory);
+  if(from>=0&&to>=0){const [moved]=groups.splice(from,1);groups.splice(to,0,moved)}
+ }else return;
+ dmRows=groups.flatMap(g=>g.items);renderDMList();await saveDMOrder();
+});
+async function saveDMOrder(){
+ dmSay('正在儲存排序…');
+ for(let i=0;i<dmRows.length;i++){
+  const {error}=await sb.from('dm_library').update({sort_order:i+1,updated_at:new Date().toISOString()}).eq('id',dmRows[i].id);
+  if(error){dmSay('排序儲存失敗：'+error.message,false);await loadDMs();return}
+ }
+ dmSay('排序已儲存，前台會依此順序顯示。');
+}
 window.deleteDM=async id=>{
  if(!confirm('確定刪除此 DM PDF？此操作無法復原。'))return;
  const d=dmRows.find(x=>x.id===id);if(!d)return;
