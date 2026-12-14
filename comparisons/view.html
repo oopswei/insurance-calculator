@@ -49,8 +49,8 @@ async function renderPdf(item){
    if(token!==renderToken)return;
    const page=await pdfDoc.getPage(n),base=page.getViewport({scale:1});
    const width=Math.max(260,pdfPages.clientWidth-28),viewport=page.getViewport({scale:width/base.width});
-   const canvas=document.createElement('canvas');canvas.className='pdf-page';
-   const dpr=Math.min(window.devicePixelRatio||1,2);canvas.width=Math.floor(viewport.width*dpr);canvas.height=Math.floor(viewport.height*dpr);canvas.style.width=Math.floor(viewport.width)+'px';canvas.style.maxWidth='100%';pdfPages.appendChild(canvas);
+   const canvas=document.createElement('canvas');canvas.className='pdf-page';canvas.setAttribute('aria-label',`PDF 第 ${n} 頁`);
+   const dpr=Math.min(Math.max(window.devicePixelRatio||1,1),3);canvas.width=Math.floor(viewport.width*dpr);canvas.height=Math.floor(viewport.height*dpr);canvas.style.width=Math.floor(viewport.width)+'px';canvas.style.maxWidth='100%';pdfPages.appendChild(canvas);
    await page.render({canvasContext:canvas.getContext('2d',{alpha:false}),viewport,transform:dpr===1?null:[dpr,0,0,dpr,0,0]}).promise;page.cleanup();
   }
  }catch(e){if(token===renderToken)pdfPages.innerHTML='<div class="pdf-error">PDF 載入失敗：'+String(e.message||e)+'</div>'}
