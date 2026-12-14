@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="公開瀏覽商品 DM 與活動 DM，支援 PDF 預覽、下載及檔案分享。">
+<meta name="description" content="公開瀏覽商品 DM 與活動 DM，支援 PDF 預覽及檔案分享。">
 <title>DM 專區｜保險試算中心</title>
 <style>
 :root{--navy:#163b63;--blue:#27649a;--ink:#203044;--muted:#6b7b8d;--line:#dce5ee;--bg:#f3f6fa}
@@ -25,17 +25,30 @@ h3{font-size:16px;line-height:1.5;margin:9px 0 5px;overflow-wrap:anywhere}.filen
 .actions{display:flex;gap:7px;margin-top:12px}.btn{flex:1;min-height:38px;border:0;border-radius:8px;background:var(--blue);color:white;font-size:12px;font-weight:800;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;padding:8px}
 .btn.secondary{background:#eaf2fa;color:var(--navy)}.status{font-size:13px;color:var(--muted);padding:18px 2px;line-height:1.7}.empty{background:#fff;border:1px dashed #cbd7e3;border-radius:12px;padding:24px;color:var(--muted);text-align:center}
 .footer{text-align:center;color:#9aa8b7;font-size:11px;padding:18px}
+.modal{position:fixed;inset:0;background:rgba(12,25,40,.78);z-index:9999;display:none;align-items:center;justify-content:center;padding:16px}
+.modal.open{display:flex}.modal-panel{width:min(100%,1000px);height:min(92vh,900px);background:#fff;border-radius:14px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 20px 60px #0005}
+.modal-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line)}
+.modal-title{font-size:15px;font-weight:800;overflow-wrap:anywhere}
+.modal-close{border:0;border-radius:8px;background:#eaf2fa;color:var(--navy);padding:9px 14px;font-weight:800;cursor:pointer}
+.modal-frame{width:100%;height:100%;border:0;background:#edf2f7}
+body.modal-lock{overflow:hidden}
 @media(max-width:760px){.cards{grid-template-columns:repeat(2,minmax(0,1fr))}.preview{height:230px}}
 @media(max-width:520px){.cards{grid-template-columns:1fr}.preview{height:340px}.hero{padding:25px 16px}.wrap{width:min(100% - 24px,1000px)}.actions .btn{font-size:12px}}
 </style>
 <script src="../update.js" defer></script><script src="../version.js" defer></script>
 </head>
 <body>
-<header class="hero"><div class="wrap"><a href="../">← 返回保險試算中心</a><h1>DM 專區</h1><p>公開瀏覽商品 DM 與活動 DM。可先預覽 PDF 第一頁，再下載或直接分享 PDF 檔案。</p></div></header>
+<header class="hero"><div class="wrap"><a href="../">← 返回保險試算中心</a><h1>DM 專區</h1><p>公開瀏覽商品 DM 與活動 DM。可先預覽 PDF 第一頁，再預覽或直接分享 PDF 檔案。</p></div></header>
 <main class="wrap">
  <div class="tools"><input id="search" type="search" placeholder="搜尋 DM 名稱或檔名"><select id="category"><option value="">全部分類</option></select></div>
  <div id="dmContent"><div class="status">正在載入 DM 清單…</div></div>
 </main>
+<div class="modal" id="pdfModal" role="dialog" aria-modal="true" aria-labelledby="pdfModalTitle">
+ <div class="modal-panel">
+  <div class="modal-head"><div class="modal-title" id="pdfModalTitle">PDF 預覽</div><button class="modal-close" type="button" id="pdfModalClose">關閉</button></div>
+  <iframe class="modal-frame" id="pdfFrame" title="PDF 預覽" src="about:blank"></iframe>
+ </div>
+</div>
 <footer class="footer">DM 資料由管理員維護｜版本載入中…</footer>
 <script src="../config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -60,12 +73,12 @@ function render(){
  if(!rows.length){$('dmContent').innerHTML='<div class="empty">目前沒有符合條件的 DM。</div>';return}
  const groups=new Map();
  rows.forEach(x=>{if(!groups.has(x.category))groups.set(x.category,[]);groups.get(x.category).push(x)});
- $('dmContent').innerHTML=[...groups].map(([cat,items])=>`<section class="group"><h2>${esc(cat)}</h2><div class="cards">${items.map(x=>`<article class="card" data-id="${esc(x.id)}"><div class="preview" id="preview-${esc(x.id)}"><div class="loading">PDF 第一頁載入中…</div></div><div class="info"><span class="tag">PDF</span><h3>${esc(x.title)}</h3><div class="filename">${esc(x.file_name||'PDF 文件')}</div><div class="actions"><button class="btn" type="button" data-action="share" data-id="${esc(x.id)}">分享 PDF</button><button class="btn secondary" type="button" data-action="download" data-id="${esc(x.id)}">下載</button></div></div></article>`).join('')}</div></section>`).join('');
+ $('dmContent').innerHTML=[...groups].map(([cat,items])=>`<section class="group"><h2>${esc(cat)}</h2><div class="cards">${items.map(x=>`<article class="card" data-id="${esc(x.id)}"><div class="preview" id="preview-${esc(x.id)}"><div class="loading">PDF 第一頁載入中…</div></div><div class="info"><span class="tag">PDF</span><h3>${esc(x.title)}</h3><div class="filename">${esc(x.file_name||'PDF 文件')}</div><div class="actions"><button class="btn" type="button" data-action="share" data-id="${esc(x.id)}">分享</button><button class="btn secondary" type="button" data-action="preview" data-id="${esc(x.id)}">預覽</button></div></div></article>`).join('')}</div></section>`).join('');
  rows.forEach(x=>renderPreview(x));
 }
 async function renderPreview(item){
  const holder=$('preview-'+item.id);if(!holder)return;
- if(!window.pdfjsLib){holder.innerHTML='<div class="loading">無法載入 PDF 預覽元件<br>仍可下載或分享檔案</div>';return}
+ if(!window.pdfjsLib){holder.innerHTML='<div class="loading">無法載入 PDF 預覽元件<br>仍可使用分享功能</div>';return}
  try{
   const response=await fetch(fileUrl(item.storage_path),{cache:'no-store'});
   if(!response.ok)throw Error('PDF 讀取失敗');
@@ -75,37 +88,37 @@ async function renderPreview(item){
   canvas.width=Math.ceil(scaled.width);canvas.height=Math.ceil(scaled.height);
   await page.render({canvasContext:ctx,viewport:scaled}).promise;
   holder.replaceChildren(canvas);
- }catch(e){holder.innerHTML='<div class="loading">第一頁預覽暫時無法載入<br>可直接下載或分享 PDF</div>'}
+ }catch(e){holder.innerHTML='<div class="loading">第一頁預覽暫時無法載入<br>可使用分享功能</div>'}
 }
-function downloadBlob(blob,name){
- const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name||'DM.pdf';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+function openPreview(item){
+ const modal=$('pdfModal'),frame=$('pdfFrame');
+ $('pdfModalTitle').textContent=item.title||'PDF 預覽';
+ // 使用公開 PDF URL 直接交由瀏覽器內建 PDF 檢視器開啟，不建立下載。
+ frame.src=fileUrl(item.storage_path)+'#toolbar=1&navpanes=0';
+ modal.classList.add('open');document.body.classList.add('modal-lock');
 }
-async function getPdf(item){
- const response=await fetch(fileUrl(item.storage_path),{cache:'no-store'});
- if(!response.ok)throw Error('PDF 下載失敗，請稍後再試。');
- return await response.blob();
+function closePreview(){
+ $('pdfModal').classList.remove('open');$('pdfFrame').src='about:blank';
+ document.body.classList.remove('modal-lock');
 }
+$('pdfModalClose').addEventListener('click',closePreview);
+$('pdfModal').addEventListener('click',e=>{if(e.target===$('pdfModal'))closePreview()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closePreview()});
 async function sharePdf(item){
  const blob=await getPdf(item),name=(item.file_name||`${item.title}.pdf`).replace(/[\\/:*?"<>|]/g,'_');
  const file=new File([blob],name,{type:'application/pdf'});
  if(navigator.share&&navigator.canShare&&navigator.canShare({files:[file]})){
   await navigator.share({files:[file],title:item.title});
  }else{
-  downloadBlob(blob,name);
-  alert('目前瀏覽器不支援直接分享檔案，已下載 PDF。請在分享目的 App 中選取這個 PDF 附件。');
+  alert('目前瀏覽器不支援直接分享 PDF 檔案，因此無法在不下載的情況下分享附件。請改用支援檔案分享的 iPhone Safari 或 Android Chrome。');
  }
 }
 async function handleAction(action,id,button){
  const item=all.find(x=>x.id===id);if(!item)return;
- const old=button.textContent;button.disabled=true;button.textContent=action==='share'?'準備 PDF…':'下載中…';
- try{
-  const blob=await getPdf(item),name=(item.file_name||`${item.title}.pdf`).replace(/[\\/:*?"<>|]/g,'_');
-  if(action==='share'){
-   const file=new File([blob],name,{type:'application/pdf'});
-   if(navigator.share&&navigator.canShare&&navigator.canShare({files:[file]}))await navigator.share({files:[file],title:item.title});
-   else{downloadBlob(blob,name);alert('此瀏覽器不支援直接分享 PDF 檔案，已先下載。請從分享目的 App 選取 PDF 附件。')}
-  }else downloadBlob(blob,name);
- }catch(e){if(e.name!=='AbortError')alert(e.message||'操作失敗。')}
+ if(action==='preview'){openPreview(item);return}
+ const old=button.textContent;button.disabled=true;button.textContent='準備分享…';
+ try{await sharePdf(item)}
+ catch(e){if(e.name!=='AbortError')alert(e.message||'分享失敗。')}
  finally{button.disabled=false;button.textContent=old}
 }
 $('dmContent').addEventListener('click',e=>{
