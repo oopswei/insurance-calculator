@@ -280,12 +280,34 @@ function renderDMList(){
  const groups=[];
  dmRows.forEach(d=>{let g=groups.find(x=>x.category===d.category);if(!g){g={category:d.category,items:[]};groups.push(g)}g.items.push(d)});
  list.innerHTML=groups.map(g=>`<section class="dm-sort-category" draggable="true" data-dm-category="${safeText(g.category)}" style="border:1px solid var(--line);border-radius:10px;padding:10px;margin:10px 0;background:var(--surface,#fff)">
-  <div class="dm-sort-category-head" style="font-weight:800;padding:5px 4px 10px;cursor:grab;display:flex;align-items:center;gap:8px"><span aria-hidden="true">⠿</span>${safeText(g.category)} <small class="muted">（${g.items.length} 份）— 拖曳分類調整順序</small></div>
+  <div class="dm-sort-category-head" style="font-weight:800;padding:5px 4px 10px;cursor:grab;display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span aria-hidden="true">⠿</span><span>${safeText(g.category)}</span><small class="muted">（${g.items.length} 份）— 拖曳分類調整順序</small><button type="button" class="btn secondary dm-rename-category" data-category="${safeText(g.category)}" style="margin:0 0 0 auto;padding:5px 10px;font-size:12px;cursor:pointer">修改分類名稱</button></div>
   <div class="dm-sort-items">${g.items.map(d=>`<div class="comparison-item dm-sort-item" draggable="true" data-dm-id="${d.id}" data-dm-category="${safeText(g.category)}" style="cursor:grab">
    <div><b>⠿ ${safeText(d.title)}</b><small>${safeText(d.category)}｜${d.is_active?'公開上架':'已下架'}｜PDF</small><small>${safeText(d.file_name||'')}</small></div>
    <div class="actions"><button class="btn secondary" style="margin:0" onclick="editDM('${d.id}')">編輯</button><button class="btn secondary" style="margin:0" onclick="toggleDM('${d.id}')">${d.is_active?'下架':'上架'}</button><button class="btn danger" style="margin:0" onclick="deleteDM('${d.id}')">刪除</button></div>
   </div>`).join('')}</div></section>`).join('');
 }
+// 修改整個分類名稱：同步更新該分類底下所有 DM，不提供刪除分類功能。
+window.renameDMCategory=async oldName=>{
+ const nextName=prompt('請輸入新的分類名稱：',oldName);
+ if(nextName===null)return;
+ const name=nextName.trim();
+ if(!name){dmSay('分類名稱不可空白。',false);return}
+ if(name.length>40){dmSay('分類名稱不可超過 40 個字。',false);return}
+ if(name===oldName)return;
+ if(dmRows.some(d=>String(d.category||'').trim()===name)){dmSay('已經有相同名稱的分類，請使用其他名稱。',false);return}
+ if(!confirm(`確定將「${oldName}」修改為「${name}」？\n此分類底下的所有 ${dmRows.filter(d=>d.category===oldName).length} 份 DM 都會一起更新。`))return;
+ const {error}=await sb.from('dm_library').update({category:name,updated_at:new Date().toISOString()}).eq('category',oldName);
+ if(error){dmSay('分類名稱修改失敗：'+error.message,false);return}
+ dmSay(`分類名稱已修改為「${name}」。`);
+ await loadDMs();
+};
+$('dmList').addEventListener('click',e=>{
+ const button=e.target.closest('.dm-rename-category');
+ if(!button)return;
+ e.preventDefault();e.stopPropagation();
+ window.renameDMCategory(button.dataset.category);
+});
+
 function populateDMCategorySelect(selected=''){
  const select=$('dmCategorySelect');
  if(!select)return;
@@ -342,6 +364,48 @@ async function saveDMOrder(){
  }
  dmSay('排序已儲存，前台會依此順序顯示。');
 }
+// DM 單筆編輯：載入現有資料、修改名稱或分類並寫回資料庫。
+window.editDM=id=>{
+ const d=dmRows.find(x=>String(x.id)===String(id));
+ if(!d){dmSay('找不到這筆 DM，請重新整理清單後再試。',false);return}
+ $('dmEditId').value=d.id;
+ $('dmEditTitleInput').value=d.title||'';
+ $('dmEditCategory').value=d.category||'';
+ $('dmEditMsg').textContent='';
+ $('dmEditMsg').className='msg';
+ $('dmEditModal').classList.remove('hide');
+ $('dmEditTitleInput').focus();
+};
+function closeDMEditor(){ $('dmEditModal').classList.add('hide'); $('dmEditId').value=''; }
+$('dmEditClose').addEventListener('click',closeDMEditor);
+$('dmEditCancel').addEventListener('click',closeDMEditor);
+$('dmEditModal').addEventListener('click',e=>{if(e.target===$('dmEditModal'))closeDMEditor()});
+$('dmEditSave').addEventListener('click',async()=>{
+ const btn=$('dmEditSave');
+ try{
+  const id=$('dmEditId').value;
+  const title=$('dmEditTitleInput').value.trim();
+  const category=$('dmEditCategory').value.trim();
+  if(!id)throw Error('找不到要修改的 DM，請關閉視窗後重新點選編輯。');
+  if(!title)throw Error('DM 名稱不可空白。');
+  if(!category)throw Error('分類不可空白。');
+  if(title.length>120)throw Error('DM 名稱不可超過 120 個字。');
+  if(category.length>40)throw Error('分類名稱不可超過 40 個字。');
+  btn.disabled=true;btn.textContent='儲存中…';
+  const {error}=await sb.from('dm_library').update({title,category,updated_at:new Date().toISOString()}).eq('id',id);
+  if(error)throw error;
+  closeDMEditor();dmSay('DM 修改成功。');await loadDMs();
+ }catch(e){$('dmEditMsg').textContent='儲存失敗：'+(e.message||String(e));$('dmEditMsg').className='msg bad'}
+ finally{btn.disabled=false;btn.textContent='儲存'}
+});
+window.toggleDM=async id=>{
+ const d=dmRows.find(x=>String(x.id)===String(id));if(!d)return;
+ const next=!d.is_active;
+ const {error}=await sb.from('dm_library').update({is_active:next,updated_at:new Date().toISOString()}).eq('id',id);
+ if(error){dmSay('更新上下架狀態失敗：'+error.message,false);return}
+ dmSay(next?'DM 已上架。':'DM 已下架。');await loadDMs();
+};
+
 window.deleteDM=async id=>{
  if(!confirm('確定刪除此 DM PDF？此操作無法復原。'))return;
  const d=dmRows.find(x=>x.id===id);if(!d)return;
