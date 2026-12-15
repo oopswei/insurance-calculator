@@ -105,7 +105,11 @@
  </div>
  <p class="muted">上傳 PDF 後會顯示在前台「常用DM快速查詢」。可自訂分類、名稱、排序及上／下架。單一 PDF 最大 50 MB。</p>
  <div class="grid" style="margin-top:14px">
-  <div class="field"><label for="dmCategory">DM 分類（可自行輸入）</label><input id="dmCategory" placeholder="例如：商品 DM、活動 DM、其他"></div>
+  <div class="field">
+   <label for="dmCategorySelect">DM 分類</label>
+   <select id="dmCategorySelect"><option value="">載入既有分類中…</option></select>
+   <input id="dmCategoryNew" class="hide" style="margin-top:8px" maxlength="40" placeholder="輸入新分類名稱">
+  </div>
   <div class="field"><label for="dmFiles">選擇 PDF（可多選）</label><input id="dmFiles" type="file" accept="application/pdf,.pdf" multiple></div>
  </div>
  <button class="btn" id="dmUpload">上傳 PDF</button>
@@ -259,11 +263,26 @@ function renderDMList(){
    <div class="actions"><button class="btn secondary" style="margin:0" onclick="editDM('${d.id}')">編輯</button><button class="btn secondary" style="margin:0" onclick="toggleDM('${d.id}')">${d.is_active?'下架':'上架'}</button><button class="btn danger" style="margin:0" onclick="deleteDM('${d.id}')">刪除</button></div>
   </div>`).join('')}</div></section>`).join('');
 }
+function populateDMCategorySelect(selected=''){
+ const select=$('dmCategorySelect');
+ if(!select)return;
+ const categories=[...new Set(dmRows.map(d=>String(d.category||'').trim()).filter(Boolean))];
+ select.innerHTML='<option value="">請選擇既有分類</option>'+categories.map(c=>`<option value="${safeText(c)}">${safeText(c)}</option>`).join('')+'<option value="__new__">＋新增分類</option>';
+ if(selected&&categories.includes(selected))select.value=selected;
+ else if(selected){select.value='__new__';$('dmCategoryNew').value=selected;$('dmCategoryNew').classList.remove('hide')}
+ else if(categories.length)select.value=categories[0];
+ $('dmCategoryNew').classList.toggle('hide',select.value!=='__new__');
+}
+$('dmCategorySelect').addEventListener('change',()=>{
+ const isNew=$('dmCategorySelect').value==='__new__';
+ $('dmCategoryNew').classList.toggle('hide',!isNew);
+ if(isNew)$('dmCategoryNew').focus();
+});
 async function loadDMs(){
  const list=$('dmList');if(!list)return;
  const {data,error}=await sb.from('dm_library').select('*').order('sort_order').order('created_at');
  if(error){dmSay('讀取 DM 失敗：'+error.message+'。請先執行 dm-library.sql。',false);return}
- dmRows=data||[];renderDMList();
+ dmRows=data||[];renderDMList();populateDMCategorySelect();
 }
 let dmDrag=null;
 $('dmList').addEventListener('dragstart',e=>{
@@ -319,7 +338,9 @@ $('dmUpload').onclick=async()=>{
   if(!files.length)throw Error('請先選擇要上傳的 PDF。');
   if(files.some(f=>!f.name.toLowerCase().endsWith('.pdf') && f.type!=='application/pdf'))throw Error('僅支援 PDF 檔案。');
   if(files.some(f=>f.size>50*1024*1024))throw Error('單一 PDF 不可超過 50 MB。');
-  const category=$('dmCategory').value.trim()||'其他';
+  const category=$('dmCategorySelect').value==='__new__' ? $('dmCategoryNew').value.trim() : $('dmCategorySelect').value.trim();
+  if(!category)throw Error($('dmCategorySelect').value==='__new__'?'請輸入新分類名稱。':'請選擇 DM 分類。');
+  if(category.length>40)throw Error('分類名稱不可超過 40 個字。');
   btn.disabled=true;
   dmSay(`準備上傳 ${files.length} 份 PDF…`);
   const {data:existing,error:readError}=await sb.from('dm_library').select('sort_order').order('sort_order',{ascending:false}).limit(1);
@@ -343,6 +364,7 @@ $('dmUpload').onclick=async()=>{
    throw uploadError;
   }
   $('dmFiles').value='';
+  $('dmCategoryNew').value='';
   dmSay(`上傳完成：${files.length} 份 PDF 已新增。`);
   await loadDMs();
  }catch(e){dmSay('上傳失敗：'+(e.message||String(e)),false)}
