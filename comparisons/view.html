@@ -34,7 +34,15 @@ button:disabled{opacity:.4;cursor:not-allowed}.counter{font-size:13px;color:var(
 (()=>{
 const params=new URLSearchParams(location.search),title=$('title'),img=$('mainImage'),status=$('status'),counter=$('counter'),prev=$('prev'),next=$('next'),thumbs=$('thumbs'),pdfNative=$('pdfNative'),pdfFrame=$('pdfFrame'),openPdf=$('openPdf');
 function $(id){return document.getElementById(id)}
-let files=[],index=0;
+let files=[],index=0,thumbObserver=null;
+function observeThumbs(){
+ if(thumbObserver)thumbObserver.disconnect();
+ const root=thumbs;
+ const load=el=>{const im=el.querySelector("img[data-src]");if(im){im.src=im.dataset.src;im.removeAttribute("data-src")}};
+ if("IntersectionObserver" in window){thumbObserver=new IntersectionObserver(entries=>entries.forEach(entry=>{if(entry.isIntersecting){load(entry.target);thumbObserver.unobserve(entry.target)}}),{root,rootMargin:"0px 120px 0px 120px"});
+ [...thumbs.children].forEach(b=>{if(b.querySelector("img[data-src]"))thumbObserver.observe(b)});}
+ else [...thumbs.children].forEach(load);
+}
 function isPdf(item){return item.type==='pdf'||/\.pdf($|[?#])/i.test(item.url)}
 function clearPdf(){pdfFrame.src='about:blank';openPdf.removeAttribute('href')}
 function renderPdf(item){
@@ -57,7 +65,7 @@ async function init(){
   else{if(!sb)throw Error('尚未設定 Supabase 連線。');const id=params.get('id');if(!id)throw Error('找不到比較表編號。');const {data,error}=await sb.from('rider_comparisons').select('title,image_paths').eq('id',id).eq('is_active',true).single();if(error)throw error;title.textContent=data.title;files=(data.image_paths||[]).map(path=>({url:path.startsWith('legacy:')?'../'+path.slice(7):sb.storage.from('rider-comparisons').getPublicUrl(path).data.publicUrl,type:/\.pdf($|[?#])/i.test(path)?'pdf':'image',alt:path.split('/').pop()}))}
   if(!files.length)throw Error('這個比較表尚未上傳檔案。');
   thumbs.innerHTML=files.length>1?files.map((x,i)=>isPdf(x)?`<button type="button" aria-label="第 ${i+1} 個 PDF"><span class="pdf-thumb">PDF ${i+1}</span></button>`:`<button type="button" aria-label="第 ${i+1} 張圖片"><img src="${x.url}" alt=""></button>`).join(''):'';
-  [...thumbs.children].forEach((b,i)=>b.onclick=()=>{index=i;draw()});draw();
+  [...thumbs.children].forEach((b,i)=>b.onclick=()=>{const im=b.querySelector("img[data-src]");if(im){im.src=im.dataset.src;im.removeAttribute("data-src")}index=i;draw()});observeThumbs();draw();
  }catch(e){status.textContent='載入失敗：'+(e.message||e)}
 }
 document.addEventListener('keydown',e=>{if(e.key==='ArrowLeft')prev.click();if(e.key==='ArrowRight')next.click()});
