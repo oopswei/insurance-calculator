@@ -27,6 +27,22 @@
 .comparison-thumb-actions{display:flex;gap:4px}
 .comparison-thumb-actions button{border:1px solid #cbd7e3;background:#f3f7fb;color:var(--navy);border-radius:5px;padding:3px 7px;font-size:11px;cursor:pointer}
 .comparison-thumb-actions button:disabled{opacity:.35;cursor:not-allowed}
+
+/* DM upload form visual refinement */
+.dm-upload-box{margin-top:16px;padding:18px;border:1px solid #e1e9f1;border-radius:13px;background:linear-gradient(180deg,#fbfdff 0%,#f7faff 100%)}
+.dm-upload-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+.dm-upload-field{min-width:0;padding:14px;background:#fff;border:1px solid #e4ebf2;border-radius:10px}
+.dm-upload-field label{display:flex;align-items:center;gap:8px;margin-bottom:10px;color:#243c55;font-size:13px}
+.dm-step{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;background:#eaf2fa;color:#27649a;font-size:11px;font-weight:800}
+.dm-upload-field select,.dm-upload-field input[type=file]{display:block;width:100%;min-height:44px;border:1px solid #cbd8e5;border-radius:8px;background:#fff;color:var(--ink);padding:9px 11px;font:inherit;font-size:13px}
+.dm-upload-field select{height:44px;padding-right:30px;cursor:pointer}
+.dm-upload-field input[type=file]{padding:7px;background:#fbfcfe}
+.dm-upload-field #dmCategoryNew{margin-top:9px;height:42px;padding:0 11px;border:1px solid #9db9d4;border-radius:8px;box-shadow:0 0 0 3px rgba(39,100,154,.07);font-size:13px}
+.dm-field-hint{display:block;margin-top:8px;color:#7a8998;font-size:11px;line-height:1.5}
+.dm-upload-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:14px}
+.dm-upload-actions .btn{min-width:130px;margin:0;padding:11px 20px}
+.dm-upload-note{font-size:11px;color:#8492a1}
+@media(max-width:600px){.dm-upload-box{padding:12px}.dm-upload-grid{grid-template-columns:1fr;gap:10px}.dm-upload-field{padding:12px}.dm-upload-actions{align-items:stretch}.dm-upload-actions .btn{width:100%}.dm-upload-note{text-align:center;width:100%}}
 </style>
 <script src="../update.js" defer></script><script src="../version.js" defer></script>
 </head><body><header><div class="wrap"><a href="../">← 返回試算中心</a><h1>保險試算中心｜管理後台</h1><div style="font-size:13px;color:#e5eef8">管理創世紀年度費率及理賠案例圖片</div></div></header><main class="wrap">
@@ -104,15 +120,22 @@
   <button class="btn secondary" id="dmRefresh" style="margin:0">重新載入</button>
  </div>
  <p class="muted">上傳 PDF 後會顯示在前台「常用DM快速查詢」。可自訂分類、名稱、排序及上／下架。單一 PDF 最大 50 MB。</p>
- <div class="grid" style="margin-top:14px">
-  <div class="field">
-   <label for="dmCategorySelect">DM 分類</label>
-   <select id="dmCategorySelect"><option value="">載入既有分類中…</option></select>
-   <input id="dmCategoryNew" class="hide" style="margin-top:8px" maxlength="40" placeholder="輸入新分類名稱">
+ <div class="dm-upload-box">
+  <div class="dm-upload-grid">
+   <div class="field dm-upload-field">
+    <label for="dmCategorySelect"><span class="dm-step">1</span>選擇 DM 分類</label>
+    <select id="dmCategorySelect"><option value="">載入既有分類中…</option></select>
+    <input id="dmCategoryNew" class="hide" maxlength="40" placeholder="輸入新分類名稱">
+    <small class="dm-field-hint">可沿用既有分類，或建立新的分類。</small>
+   </div>
+   <div class="field dm-upload-field">
+    <label for="dmFiles"><span class="dm-step">2</span>選擇 PDF 檔案</label>
+    <input id="dmFiles" type="file" accept="application/pdf,.pdf" multiple>
+    <small class="dm-field-hint">可一次選取多個 PDF，單一檔案最大 50 MB。</small>
+   </div>
   </div>
-  <div class="field"><label for="dmFiles">選擇 PDF（可多選）</label><input id="dmFiles" type="file" accept="application/pdf,.pdf" multiple></div>
+  <div class="dm-upload-actions"><button class="btn" id="dmUpload">上傳 PDF</button><span class="dm-upload-note">確認分類與檔案後再上傳</span></div>
  </div>
- <button class="btn" id="dmUpload">上傳 PDF</button>
  <div class="msg" id="dmMsg"></div>
  <h2 style="margin-top:22px">已上傳 DM</h2>
  <div id="dmList"><p class="muted">正在載入…</p></div>
