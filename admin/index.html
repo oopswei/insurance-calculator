@@ -43,6 +43,7 @@
 .dm-upload-actions .btn{min-width:130px;margin:0;padding:11px 20px}
 .dm-upload-note{font-size:11px;color:#8492a1}
 @media(max-width:600px){.dm-upload-box{padding:12px}.dm-upload-grid{grid-template-columns:1fr;gap:10px}.dm-upload-field{padding:12px}.dm-upload-actions{align-items:stretch}.dm-upload-actions .btn{width:100%}.dm-upload-note{text-align:center;width:100%}}
+.dm-sort-category.dm-drag-over{outline:3px dashed #27649a;outline-offset:3px;background:#edf5fc!important}.dm-category-drag-handle{font-size:20px;color:#526b84;display:inline-flex;align-items:center;justify-content:center;min-width:28px;min-height:30px;border-radius:6px;background:#edf3f8}.dm-category-drag-handle:active{cursor:grabbing}
 </style>
 <script src="../update.js" defer></script><script src="../version.js" defer></script>
 </head><body><header><div class="wrap"><a href="../">← 返回試算中心</a><h1>保險試算中心｜管理後台</h1><div style="font-size:13px;color:#e5eef8">管理創世紀年度費率及理賠案例圖片</div></div></header><main class="wrap">
@@ -279,8 +280,8 @@ function renderDMList(){
  if(!dmRows.length){list.innerHTML='<p class="muted">目前尚無 DM。</p>';return}
  const groups=[];
  dmRows.forEach(d=>{let g=groups.find(x=>x.category===d.category);if(!g){g={category:d.category,items:[]};groups.push(g)}g.items.push(d)});
- list.innerHTML=groups.map(g=>`<section class="dm-sort-category" draggable="true" data-dm-category="${safeText(g.category)}" style="border:1px solid var(--line);border-radius:10px;padding:10px;margin:10px 0;background:var(--surface,#fff)">
-  <div class="dm-sort-category-head" style="font-weight:800;padding:5px 4px 10px;cursor:grab;display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span aria-hidden="true">⠿</span><span>${safeText(g.category)}</span><small class="muted">（${g.items.length} 份）— 拖曳分類調整順序</small><button type="button" class="btn secondary dm-rename-category" data-category="${safeText(g.category)}" style="margin:0 0 0 auto;padding:5px 10px;font-size:12px;cursor:pointer">修改分類名稱</button></div>
+ list.innerHTML=groups.map(g=>`<section class="dm-sort-category" data-dm-category="${safeText(g.category)}" style="border:1px solid var(--line);border-radius:10px;padding:10px;margin:10px 0;background:var(--surface,#fff)">
+  <div class="dm-sort-category-head" style="font-weight:800;padding:5px 4px 10px;cursor:grab;display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="dm-category-drag-handle" draggable="true" title="按住拖曳分類" aria-label="拖曳分類排序" style="cursor:grab;touch-action:none;user-select:none">⠿</span><span>${safeText(g.category)}</span><small class="muted">（${g.items.length} 份）— 拖曳分類調整順序</small><button type="button" class="btn secondary dm-rename-category" data-category="${safeText(g.category)}" style="margin:0 0 0 auto;padding:5px 10px;font-size:12px;cursor:pointer">修改分類名稱</button></div>
   <div class="dm-sort-items">${g.items.map(d=>`<div class="comparison-item dm-sort-item" draggable="true" data-dm-id="${d.id}" data-dm-category="${safeText(g.category)}" style="cursor:grab">
    <div><b>⠿ ${safeText(d.title)}</b><small>${safeText(d.category)}｜${d.is_active?'公開上架':'已下架'}｜PDF</small><small>${safeText(d.file_name||'')}</small></div>
    <div class="actions"><button class="btn secondary" style="margin:0" onclick="editDM('${d.id}')">編輯</button><button class="btn secondary" style="margin:0" onclick="toggleDM('${d.id}')">${d.is_active?'下架':'上架'}</button><button class="btn danger" style="margin:0" onclick="deleteDM('${d.id}')">刪除</button></div>
@@ -333,15 +334,15 @@ let dmDrag=null;
 $('dmList').addEventListener('dragstart',e=>{
  const item=e.target.closest('.dm-sort-item'),category=e.target.closest('.dm-sort-category');
  if(item){dmDrag={type:'item',id:item.dataset.dmId,category:item.dataset.dmCategory};e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',item.dataset.dmId);item.style.opacity='.45'}
- else if(category&&e.target.closest('.dm-sort-category-head')){dmDrag={type:'category',category:category.dataset.dmCategory};e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',category.dataset.dmCategory);category.style.opacity='.45'}
+ else if(category&&e.target.closest('.dm-category-drag-handle')){dmDrag={type:'category',category:category.dataset.dmCategory};e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain','category:'+category.dataset.dmCategory);category.style.opacity='.45'}
  else{e.preventDefault()}
 });
-$('dmList').addEventListener('dragend',()=>{document.querySelectorAll('.dm-sort-item,.dm-sort-category').forEach(el=>el.style.opacity='1');dmDrag=null});
+$('dmList').addEventListener('dragend',()=>{document.querySelectorAll('.dm-sort-item,.dm-sort-category').forEach(el=>{el.style.opacity='1';el.classList.remove('dm-drag-over')});dmDrag=null});
 $('dmList').addEventListener('dragover',e=>{
  if(!dmDrag)return;
  const item=e.target.closest('.dm-sort-item'),category=e.target.closest('.dm-sort-category');
  if(dmDrag.type==='item'&&item&&item.dataset.dmCategory===dmDrag.category){e.preventDefault();e.dataTransfer.dropEffect='move'}
- if(dmDrag.type==='category'&&category){e.preventDefault();e.dataTransfer.dropEffect='move'}
+ if(dmDrag.type==='category'&&category){e.preventDefault();e.dataTransfer.dropEffect='move';document.querySelectorAll('.dm-sort-category').forEach(el=>el.classList.toggle('dm-drag-over',el===category))}
 });
 $('dmList').addEventListener('drop',async e=>{
  if(!dmDrag)return;
