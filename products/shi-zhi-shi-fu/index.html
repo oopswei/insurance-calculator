@@ -204,6 +204,27 @@
         <select id="riderAmount" onchange="refreshAgeRecommendation()"><option value="M10">M10</option><option value="M20">M20</option><option value="M30">M30</option></select>
       </div>
     </div>
+    <div class="grid" style="margin-top:14px">
+      <div>
+        <label for="superRiderPlan">第二個附約｜超實在自負額住院醫療健康保險附約（外溢型）</label>
+        <select id="superRiderPlan" onchange="refreshAgeRecommendation()">
+          <option value="">不加超實在</option>
+          <option value="計劃別1">計劃別 1</option>
+          <option value="計劃別2">計劃別 2</option>
+          <option value="計劃別3">計劃別 3</option>
+        </select>
+      </div>
+      <div>
+        <label for="superRiderPayMode">超實在繳別</label>
+        <select id="superRiderPayMode">
+          <option value="年繳">年繳</option>
+          <option value="半年繳">半年繳</option>
+          <option value="季繳">季繳</option>
+          <option value="月繳">月繳</option>
+        </select>
+      </div>
+    </div>
+    <div class="hint">實全心意／新真全意與超實在可同時選擇並分別計算。超實在依性別及保險年齡級距查詢計劃別費率；PDF 費率表最後列示至 80 歲，總繳估算暫以 80 歲為計算終點（不代表條款載明 80 歲終止保障）。</div>
     <div class="hint">附約保障期間：CV4 保障至 80 歲；CV 保障至 75 歲。下方另列出啟動實支後至附約保障期滿的預估總繳保費。</div>
     <div class="actions">
       <button class="primary" id="calcBtn" onclick="calculate()" disabled>開始試算</button>
@@ -307,7 +328,16 @@
     riders:{
       CV4:'CV4新實全心意PLUS住院醫療健康保險附約(外溢型)',
       CV:'CV新真全意住院醫療健康保險附約'
-    }
+    },
+    superRiderName:'超實在自負額住院醫療健康保險附約（外溢型）',
+    superRiderCoverageAge:80
+  };
+
+  // 依使用者提供的超實在年繳費率表建置；欄位順序為男性、女性。
+  const SUPER_RIDER_RATES = {
+    '計劃別1': [[0,4,1299,1294],[5,9,820,739],[10,14,906,913],[15,19,922,816],[20,24,1102,1185],[25,29,1248,1395],[30,34,1258,2441],[35,39,1985,2576],[40,44,2542,2937],[45,49,3577,3087],[50,54,4570,3504],[55,59,5151,3701],[60,64,6510,4859],[65,69,10105,7178],[70,74,13954,9978],[75,79,17306,12600],[80,80,17306,12600]],
+    '計劃別2': [[0,4,2609,2527],[5,9,1523,1331],[10,14,1608,1685],[15,19,2093,1460],[20,24,2243,2182],[25,29,2601,2760],[30,34,2602,4943],[35,39,3770,5082],[40,44,5212,5489],[45,49,6446,5947],[50,54,8387,7379],[55,59,11081,9027],[60,64,14299,9691],[65,69,17044,12082],[70,74,22472,16123],[75,79,31349,22487],[80,80,31349,22487]],
+    '計劃別3': [[0,4,819,764],[5,9,432,431],[10,14,433,605],[15,19,643,468],[20,24,733,740],[25,29,865,1115],[30,34,897,1862],[35,39,1224,2236],[40,44,1573,2551],[45,49,2194,2332],[50,54,2896,2924],[55,59,3896,3640],[60,64,4971,4533],[65,69,7233,5998],[70,74,8738,6417],[75,79,13658,9362],[80,80,13658,9362]]
   };
 
   function sheetValues(name){ return DB && DB[name] ? DB[name].values : []; }
@@ -422,7 +452,7 @@
     const age=effectiveAge();
     return {age,gender:el('gender').value,
       principalCode:el('principalCode').value,principalAmount:Number(el('principalAmount').value),
-      term:Number(el('term').value),riderCode:el('riderCode').value,riderAmount:el('riderAmount').value};
+      term:Number(el('term').value),riderCode:el('riderCode').value,riderAmount:el('riderAmount').value,superRiderPlan:el('superRiderPlan').value};
   }
 
   function updateCalculateButton() {
@@ -447,8 +477,9 @@
     let availableAges=principalAges;
     if(input.riderCode){
       const riderAges=getRiderAges(input.riderCode,input.gender,input.riderAmount);
-      const set=new Set(riderAges); availableAges=principalAges.filter(a=>set.has(a));
+      const set=new Set(riderAges); availableAges=availableAges.filter(a=>set.has(a));
     }
+    if(input.superRiderPlan) availableAges=availableAges.filter(a=>a<=CONFIG.superRiderCoverageAge);
     availableAges=Array.from(new Set(availableAges)).sort((a,b)=>a-b);
     const ageRanges=formatAgeRanges(availableAges);
     const valid=input.age!==null && Number.isInteger(input.age) && availableAges.includes(input.age);
@@ -536,6 +567,25 @@
     return total;
   }
 
+  function superRiderRate(plan, age, gender) {
+    const rows=SUPER_RIDER_RATES[plan];
+    if(!rows) throw new Error('請選擇有效的超實在計劃別。');
+    const row=rows.find(item=>age>=item[0] && age<=item[1]);
+    if(!row) throw new Error('超實在費率表沒有 '+age+' 歲的對應級距。');
+    return gender==='男性'?row[2]:row[3];
+  }
+
+  function superRiderPremium(plan, age, gender, payMode) {
+    if(age>CONFIG.superRiderCoverageAge) throw new Error('超實在費率表最高列示至 80 歲，請確認投保年齡。');
+    const firstYear=superRiderRate(plan,age,gender);
+    let total=0;
+    for(let a=age;a<=CONFIG.superRiderCoverageAge;a++) total+=superRiderRate(plan,a,gender);
+    const factors={'年繳':1,'半年繳':0.52,'季繳':0.262,'月繳':0.088};
+    const factor=factors[payMode] ?? 1;
+    return {firstYear,total,lastAge:CONFIG.superRiderCoverageAge,payMode,
+      installmentPremium:Math.round(firstYear*factor),factor};
+  }
+
   function calculate() {
     el('error').classList.add('hidden'); el('result').classList.add('hidden');
     const age=effectiveAge();
@@ -543,7 +593,7 @@
     if(!ageRecommendationValid){showError('目前年齡不符合所選商品組合的費率條件，請先確認建議年齡。');return;}
     const input={age,gender:el('gender').value,principalCode:el('principalCode').value,
       principalAmount:Number(el('principalAmount').value),term:Number(el('term').value),
-      riderCode:el('riderCode').value,riderAmount:el('riderAmount').value};
+      riderCode:el('riderCode').value,riderAmount:el('riderAmount').value,superRiderPlan:el('superRiderPlan').value};
     calculationInProgress=true; updateCalculateButton(); el('loading').classList.remove('hidden');
     try {
       const pAnnual=principalAnnual(input.principalCode,input.age,input.gender,input.principalAmount,input.term);
@@ -557,13 +607,30 @@
           activationAge,activationTotalPremium:riderTotalFromAge(input.riderCode,input.gender,input.riderAmount,
             Math.max(input.age,activationAge),riderCoverageAge)};
       }
+      let superRider=null;
+      if(input.superRiderPlan){
+        const sr=superRiderPremium(input.superRiderPlan,input.age,input.gender,el('superRiderPayMode').value);
+        const activationAge=getActivationAge(input.principalCode,input.age,input.term);
+        let activationTotal=null;
+        if(Math.max(input.age,activationAge)<=CONFIG.superRiderCoverageAge){
+          activationTotal=0;
+          for(let a=Math.max(input.age,activationAge);a<=CONFIG.superRiderCoverageAge;a++){
+            activationTotal+=superRiderRate(input.superRiderPlan,a,input.gender);
+          }
+        }
+        superRider={name:CONFIG.superRiderName,plan:input.superRiderPlan,
+          annualPremium:sr.firstYear,totalPremium:sr.total,lastAge:sr.lastAge,payMode:sr.payMode,installmentPremium:sr.installmentPremium,factor:sr.factor,
+          coverageAge:CONFIG.superRiderCoverageAge,activationAge,activationTotalPremium:activationTotal};
+      }
       const resultData={age:input.age,gender:input.gender,
         principal:{code:input.principalCode,name:CONFIG.principalProducts[input.principalCode],
           amount:input.principalAmount+'萬元',term:input.term,coverageAge:CONFIG.principalCoverageAges[input.principalCode],
-          annualPremium:pAnnual,totalPremium:pAnnual*input.term},rider,
+          annualPremium:pAnnual,totalPremium:pAnnual*input.term},rider,superRider,
         notes:[
           '主約總繳保費依指定方式，以投保年齡對應的年繳保費乘以繳費年期計算。',
-          rider?('附約總繳保費依費率表，從投保年齡 '+input.age+' 歲逐年加總至 '+rider.lastAge+' 歲；啟動實支後的預估總繳保費則從 '+Math.max(input.age,rider.activationAge)+' 歲加總至附約保障期滿 '+rider.coverageAge+' 歲。'):'未選擇附約，因此不計入附約保費。',
+          rider?('第一個附約總繳保費依費率表，從投保年齡 '+input.age+' 歲逐年加總至 '+rider.lastAge+' 歲。'):'未選擇第一個附約。',
+          superRider?('超實在依 '+superRider.plan+' 費率，從投保年齡 '+input.age+' 歲逐年按年齡級距估算至 80 歲；80 歲為本工具總繳估算終點，並非 PDF 明載的保障終止年齡。'):'未選擇超實在。',
+          '本結果為依提供的費率表計算之估算值；超實在費率依所提供 PDF 的年繳費率表，實際續保費率依續保生效時主管機關核可費率及被保險人年齡重新計算。',
           '本結果為依提供的費率表計算之估算值，實際承保及保費以保險公司正式核保與建議書為準。'
         ]};
       renderResult(resultData);
@@ -576,26 +643,41 @@
     el('customerTag').textContent=data.age+' 歲｜'+data.gender;
     el('principalAnnual').textContent=money(data.principal.annualPremium);
     el('principalTotal').textContent=money(data.principal.totalPremium);
-    el('riderAnnual').textContent=data.rider?money(data.rider.annualPremium):'未選擇附約';
-    el('riderTotal').textContent=data.rider?money(data.rider.totalPremium):'未選擇附約';
+    const riderAnnualTotal=(data.rider?.annualPremium||0)+(data.superRider?.annualPremium||0);
+    const riderGrandTotal=(data.rider?.totalPremium||0)+(data.superRider?.totalPremium||0);
+    el('riderAnnual').textContent=(data.rider||data.superRider)?money(riderAnnualTotal):'未選擇附約';
+    el('riderTotal').textContent=(data.rider||data.superRider)?money(riderGrandTotal):'未選擇附約';
     const principalRows=[
       ['商品名稱',data.principal.name+'（'+data.principal.code+'）'],['主約保額',data.principal.amount],
       ['繳費年期',data.principal.term+' 年期'],['保障期間','保障至 '+data.principal.coverageAge+' 歲'],
       ['主約當年度保費',money(data.principal.annualPremium)],['主約總繳保費',money(data.principal.totalPremium)]
     ];
     el('principalRows').innerHTML=principalRows.map(row=>'<tr class="data-row"><th>'+escapeHtml(row[0])+'</th><td>'+escapeHtml(row[1])+'</td></tr>').join('');
-    const riderRows=data.rider?[
-      ['商品名稱',data.rider.name+'（'+data.rider.code+'）'],['附約保額',data.rider.amount],
-      ['保障期間','保障至 '+data.rider.coverageAge+' 歲'],['附約當年度保費',money(data.rider.annualPremium)],
-      ['附約加總年齡區間',data.age+' 歲至 '+data.rider.lastAge+' 歲'],
-      ['附約從投保年齡加總至最後年齡',money(data.rider.totalPremium)]
-    ]:[
-      ['商品名稱','未選擇附約'],['附約保額','—'],['保障期間','—'],['附約加總年齡區間','—'],
-      ['附約當年度保費','—'],['附約從投保年齡加總至最後年齡','—']
-    ];
+    const riderRows=[];
+    if(data.rider){
+      riderRows.push(['第一個附約商品',data.rider.name+'（'+data.rider.code+'）']);
+      riderRows.push(['第一個附約保額',data.rider.amount]);
+      riderRows.push(['第一個附約保障期間','保障至 '+data.rider.coverageAge+' 歲']);
+      riderRows.push(['第一個附約當年度保費',money(data.rider.annualPremium)]);
+      riderRows.push(['第一個附約加總年齡區間',data.age+' 歲至 '+data.rider.lastAge+' 歲']);
+      riderRows.push(['第一個附約總繳保費',money(data.rider.totalPremium)]);
+    }
+    if(data.superRider){
+      riderRows.push(['第二個附約商品',data.superRider.name]);
+      riderRows.push(['超實在計劃別',data.superRider.plan]);
+      riderRows.push(['超實在費率表列示至','80 歲（總繳估算終點）']);
+      riderRows.push(['超實在當年度年繳保費',money(data.superRider.annualPremium)]);
+      riderRows.push(['超實在繳別',data.superRider.payMode]);
+      riderRows.push(['超實在本期應繳保費',money(data.superRider.installmentPremium)]);
+      riderRows.push(['超實在加總年齡區間',data.age+' 歲至 80 歲（依級距逐年計算）']);
+      riderRows.push(['超實在總繳保費',money(data.superRider.totalPremium)]);
+    }
+    if(!riderRows.length) riderRows.push(['附約','未選擇附約']);
     el('riderRows').innerHTML=riderRows.map(row=>'<tr class="data-row"><th>'+escapeHtml(row[0])+'</th><td>'+escapeHtml(row[1])+'</td></tr>').join('');
-    el('activationAgeValue').textContent=data.rider?data.rider.activationAge+' 歲':'—';
-    el('activationTotalValue').textContent=!data.rider?'—':(data.rider.activationTotalPremium===null?'不適用（啟動年齡已超過附約保障期間）':money(data.rider.activationTotalPremium));
+    const activationItems=[data.rider,data.superRider].filter(Boolean);
+    el('activationAgeValue').textContent=activationItems.length?activationItems[0].activationAge+' 歲':'—';
+    const activationTotals=activationItems.map(x=>x.activationTotalPremium);
+    el('activationTotalValue').textContent=!activationItems.length?'—':(activationTotals.some(x=>x===null)?'部分附約不適用（啟動年齡已超過保障期間）':money(activationTotals.reduce((a,b)=>a+b,0)));
     el('notes').innerHTML=data.notes.map(note=>'<li>'+escapeHtml(note)+'</li>').join('');
   }
 
@@ -652,7 +734,7 @@
   function showError(message){el('error').textContent=message;el('error').classList.remove('hidden');}
   function resetForm(){
     el('age').value='';el('birthDate').value='';el('ageMode').value='birthday';el('age').classList.add('hidden');el('birthDate').classList.remove('hidden');el('ageCalculatedHint').textContent='依今天日期及生日是否已滿半年換算保險年齡；請輸入民國生日6或7碼（年月日），例如 800512 或 1070630。';el('gender').value='男性';el('principalCode').value='FPA';updatePrincipalNote();
-    el('principalAmount').value='10';el('term').value='10';el('riderCode').value='';el('riderAmount').value='M10';
+    el('principalAmount').value='10';el('term').value='10';el('riderCode').value='';el('riderAmount').value='M10';el('superRiderPlan').value='';el('superRiderPayMode').value='年繳';
     el('error').classList.add('hidden');el('result').classList.add('hidden');el('age').focus();refreshAgeRecommendation();
   }
   function escapeHtml(value){return String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
