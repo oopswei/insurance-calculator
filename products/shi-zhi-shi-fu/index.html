@@ -470,7 +470,7 @@
     const button=el('calcBtn'); if(!button) return;
     const age=effectiveAge();
     const ageIsEntered=age!==null && Number.isInteger(age) && age>=0;
-    button.disabled=!DB || calculationInProgress || !ageIsEntered;
+    button.disabled=calculationInProgress || !ageIsEntered;
   }
 
   function scheduleAgeRecommendation() {
@@ -599,6 +599,7 @@
     el('error').classList.add('hidden'); el('result').classList.add('hidden');
     const age=effectiveAge();
     if(age===null || !Number.isInteger(age) || age<0){showError('請輸入有效的出生日期或保險年齡');return;}
+    if(!DB){showError('試算資料尚未載入。請重新整理頁面；若仍無法載入，請確認網站根目錄的 data.json 是否可正常開啟。');return;}
     const input={age,gender:el('gender').value,principalCode:el('principalCode').value,
       principalAmount:Number(el('principalAmount').value),term:Number(el('term').value),
       riderCode:el('riderCode').value,riderAmount:el('riderAmount').value,secondRiderCode:el('secondRiderCode').value,superRiderPlan:el('superRiderPlan').value};
