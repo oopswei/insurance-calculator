@@ -207,7 +207,7 @@
     <div class="grid" style="margin-top:14px">
       <div>
         <label for="secondRiderCode">自負額附約商品</label>
-        <select id="secondRiderCode" onchange="refreshAgeRecommendation()">
+        <select id="secondRiderCode" onchange="toggleSecondRiderPlan(); refreshAgeRecommendation()">
           <option value="">不加自負額附約</option>
           <option value="SUPER">超實在｜自負額住院醫療健康保險附約（外溢型）</option>
           <option value="INCREASE">增實在｜自負額住院醫療健康保險附約</option>
@@ -215,7 +215,7 @@
           <option value="GOOD">好實在｜自負額住院醫療健康保險附約</option>
         </select>
       </div>
-      <div>
+      <div id="secondRiderPlanGroup">
         <label for="superRiderPlan">附約計劃別</label>
         <select id="superRiderPlan" onchange="refreshAgeRecommendation()">
           <option value="計劃別1">計劃別 1</option>
@@ -450,8 +450,13 @@
     return age;
   }
   function toggleRiderAmount() {
-    const group=el('riderAmountGroup');
-    if(group) group.classList.toggle('hidden', !el('riderCode').value);
+    const group = el('riderAmountGroup');
+    if (group) group.classList.toggle('hidden', !el('riderCode').value);
+  }
+
+  function toggleSecondRiderPlan() {
+    const group = el('secondRiderPlanGroup');
+    if (group) group.classList.toggle('hidden', !el('secondRiderCode').value);
   }
 
   function getCurrentInputForAgeHint() {
@@ -736,7 +741,7 @@
   function showError(message){el('error').textContent=message;el('error').classList.remove('hidden');}
   function resetForm(){
     el('age').value='';el('birthDate').value='';el('ageMode').value='birthday';el('age').classList.add('hidden');el('birthDate').classList.remove('hidden');el('ageCalculatedHint').textContent='依今天日期及生日是否已滿半年換算保險年齡；請輸入民國生日6或7碼（年月日），例如 800512 或 1070630。';el('gender').value='男性';el('principalCode').value='FPA';updatePrincipalNote();
-    el('principalAmount').value='10';el('term').value='10';el('riderCode').value='';el('riderAmount').value='M10';toggleRiderAmount();el('secondRiderCode').value='';el('superRiderPlan').value='計劃別1';
+    el('principalAmount').value='10';el('term').value='10';el('riderCode').value='';el('riderAmount').value='M10';toggleRiderAmount();el('secondRiderCode').value='';el('superRiderPlan').value='計劃別1';toggleSecondRiderPlan();
     el('error').classList.add('hidden');el('result').classList.add('hidden');el('age').focus();refreshAgeRecommendation();
   }
   function escapeHtml(value){return String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
@@ -750,6 +755,7 @@
       DB=await response.json();
       updatePrincipalNote();
       toggleRiderAmount();
+      toggleSecondRiderPlan();
       refreshAgeRecommendation();
       el('coverageStatus').textContent='保障內容資料已備妥，請選擇上方商品。';
     } catch(err) {
