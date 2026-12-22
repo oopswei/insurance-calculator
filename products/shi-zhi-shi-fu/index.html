@@ -214,15 +214,6 @@
           <option value="計劃別3">計劃別 3</option>
         </select>
       </div>
-      <div>
-        <label for="superRiderPayMode">超實在繳別</label>
-        <select id="superRiderPayMode">
-          <option value="年繳">年繳</option>
-          <option value="半年繳">半年繳</option>
-          <option value="季繳">季繳</option>
-          <option value="月繳">月繳</option>
-        </select>
-      </div>
     </div>
     <div class="hint">實全心意／新真全意與超實在可同時選擇並分別計算。超實在依性別及保險年齡級距查詢計劃別費率；PDF 費率表最後列示至 80 歲，總繳估算暫以 80 歲為計算終點（不代表條款載明 80 歲終止保障）。</div>
     <div class="hint">附約保障期間：CV4 保障至 80 歲；CV 保障至 75 歲。下方另列出啟動實支後至附約保障期滿的預估總繳保費。</div>
@@ -575,15 +566,12 @@
     return gender==='男性'?row[2]:row[3];
   }
 
-  function superRiderPremium(plan, age, gender, payMode) {
+  function superRiderPremium(plan, age, gender) {
     if(age>CONFIG.superRiderCoverageAge) throw new Error('超實在費率表最高列示至 80 歲，請確認投保年齡。');
     const firstYear=superRiderRate(plan,age,gender);
     let total=0;
     for(let a=age;a<=CONFIG.superRiderCoverageAge;a++) total+=superRiderRate(plan,a,gender);
-    const factors={'年繳':1,'半年繳':0.52,'季繳':0.262,'月繳':0.088};
-    const factor=factors[payMode] ?? 1;
-    return {firstYear,total,lastAge:CONFIG.superRiderCoverageAge,payMode,
-      installmentPremium:Math.round(firstYear*factor),factor};
+    return {firstYear,total,lastAge:CONFIG.superRiderCoverageAge};
   }
 
   function calculate() {
@@ -609,7 +597,7 @@
       }
       let superRider=null;
       if(input.superRiderPlan){
-        const sr=superRiderPremium(input.superRiderPlan,input.age,input.gender,el('superRiderPayMode').value);
+        const sr=superRiderPremium(input.superRiderPlan,input.age,input.gender);
         const activationAge=getActivationAge(input.principalCode,input.age,input.term);
         let activationTotal=null;
         if(Math.max(input.age,activationAge)<=CONFIG.superRiderCoverageAge){
@@ -619,7 +607,7 @@
           }
         }
         superRider={name:CONFIG.superRiderName,plan:input.superRiderPlan,
-          annualPremium:sr.firstYear,totalPremium:sr.total,lastAge:sr.lastAge,payMode:sr.payMode,installmentPremium:sr.installmentPremium,factor:sr.factor,
+          annualPremium:sr.firstYear,totalPremium:sr.total,lastAge:sr.lastAge,
           coverageAge:CONFIG.superRiderCoverageAge,activationAge,activationTotalPremium:activationTotal};
       }
       const resultData={age:input.age,gender:input.gender,
@@ -664,11 +652,9 @@
     }
     if(data.superRider){
       riderRows.push(['第二個附約商品',data.superRider.name]);
-      riderRows.push(['超實在計劃別',data.superRider.plan]);
-      riderRows.push(['超實在費率表列示至','80 歲（總繳估算終點）']);
-      riderRows.push(['超實在當年度年繳保費',money(data.superRider.annualPremium)]);
-      riderRows.push(['超實在繳別',data.superRider.payMode]);
-      riderRows.push(['超實在本期應繳保費',money(data.superRider.installmentPremium)]);
+      riderRows.push(['計劃別',data.superRider.plan]);
+      riderRows.push(['超實在保障至','80 歲']);
+      riderRows.push(['當年度年繳保費',money(data.superRider.annualPremium)]);
       riderRows.push(['超實在加總年齡區間',data.age+' 歲至 80 歲（依級距逐年計算）']);
       riderRows.push(['超實在總繳保費',money(data.superRider.totalPremium)]);
     }
@@ -734,7 +720,7 @@
   function showError(message){el('error').textContent=message;el('error').classList.remove('hidden');}
   function resetForm(){
     el('age').value='';el('birthDate').value='';el('ageMode').value='birthday';el('age').classList.add('hidden');el('birthDate').classList.remove('hidden');el('ageCalculatedHint').textContent='依今天日期及生日是否已滿半年換算保險年齡；請輸入民國生日6或7碼（年月日），例如 800512 或 1070630。';el('gender').value='男性';el('principalCode').value='FPA';updatePrincipalNote();
-    el('principalAmount').value='10';el('term').value='10';el('riderCode').value='';el('riderAmount').value='M10';el('superRiderPlan').value='';el('superRiderPayMode').value='年繳';
+    el('principalAmount').value='10';el('term').value='10';el('riderCode').value='';el('riderAmount').value='M10';el('superRiderPlan').value='';
     el('error').classList.add('hidden');el('result').classList.add('hidden');el('age').focus();refreshAgeRecommendation();
   }
   function escapeHtml(value){return String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
