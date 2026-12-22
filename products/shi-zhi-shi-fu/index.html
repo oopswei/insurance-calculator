@@ -151,9 +151,9 @@
           <span id="ageRecommendation" class="age-recommendation" aria-live="polite">正在取得建議年齡……</span>
         </div>
         <select id="ageMode"><option value="birthday">出生年月日（自動換算保險年齡）</option><option value="age">直接輸入保險年齡</option></select>
-        <input id="birthDate" type="text" inputmode="numeric" placeholder="民國生日6或7碼，例如 800512 或 1070630" maxlength="7" aria-label="出生年月日（民國）" oninput="scheduleAgeRecommendation()">
-        <input id="age" type="number" min="0" max="100" step="1" placeholder="請先輸入保險年齡" class="hidden" oninput="scheduleAgeRecommendation()">
-        <div class="hint" id="ageCalculatedHint">依今天日期及生日是否已滿半年換算保險年齡；請輸入民國生日6或7碼（年月日），例如 800512 或 1070630。</div>
+        <input id="birthDate" type="text" inputmode="numeric" autocomplete="off" placeholder="請輸入民國出生年月日，例如 800512" maxlength="7" aria-label="出生年月日（民國）" oninput="scheduleAgeRecommendation()">
+        <input id="age" type="number" min="0" max="100" step="1" placeholder="請輸入保險年齡，例如 33" class="hidden" oninput="scheduleAgeRecommendation()">
+        <div class="hint" id="ageCalculatedHint">請輸入民國出生年月日 6 或 7 碼（年月日），例如 800512 或 1070630；系統會自動換算保險年齡。</div>
       </div>
       <div>
         <label for="gender">性別</label>
@@ -468,9 +468,7 @@
 
   function updateCalculateButton() {
     const button=el('calcBtn'); if(!button) return;
-    const age=effectiveAge();
-    const ageIsEntered=age!==null && Number.isInteger(age) && age>=0;
-    button.disabled=calculationInProgress || !ageIsEntered;
+    button.disabled=calculationInProgress;
   }
 
   function scheduleAgeRecommendation() {
@@ -740,13 +738,25 @@
 
   function showError(message){el('error').textContent=message;el('error').classList.remove('hidden');}
   function resetForm(){
-    el('age').value='';el('birthDate').value='';el('ageMode').value='birthday';el('age').classList.add('hidden');el('birthDate').classList.remove('hidden');el('ageCalculatedHint').textContent='依今天日期及生日是否已滿半年換算保險年齡；請輸入民國生日6或7碼（年月日），例如 800512 或 1070630。';el('gender').value='男性';el('principalCode').value='FPA';updatePrincipalNote();
+    el('age').value='';el('birthDate').value='';el('ageMode').value='birthday';el('age').classList.add('hidden');el('birthDate').classList.remove('hidden');el('ageCalculatedHint').textContent='請輸入民國出生年月日 6 或 7 碼（年月日），例如 800512 或 1070630；系統會自動換算保險年齡。';el('gender').value='男性';el('principalCode').value='FPA';updatePrincipalNote();
     el('principalAmount').value='10';el('term').value='10';el('riderCode').value='';el('riderAmount').value='M10';toggleRiderAmount();el('secondRiderCode').value='';el('superRiderPlan').value='計劃別1';toggleSecondRiderPlan();
-    el('error').classList.add('hidden');el('result').classList.add('hidden');el('age').focus();refreshAgeRecommendation();
+    el('error').classList.add('hidden');el('result').classList.add('hidden');updateAgeModeUI(false);el('birthDate').focus();refreshAgeRecommendation();
   }
   function escapeHtml(value){return String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 
-  el('ageMode').addEventListener('change',()=>{const byDate=el('ageMode').value==='birthday';el('birthDate').classList.toggle('hidden',!byDate);el('age').classList.toggle('hidden',byDate);scheduleAgeRecommendation();});
+  function updateAgeModeUI(clearInput=true) {
+    const byDate=el('ageMode').value==='birthday';
+    if(clearInput){el('birthDate').value='';el('age').value='';}
+    el('birthDate').classList.toggle('hidden',!byDate);
+    el('age').classList.toggle('hidden',byDate);
+    el('birthDate').placeholder='請輸入民國出生年月日，例如 800512';
+    el('age').placeholder='請輸入保險年齡，例如 33';
+    el('ageCalculatedHint').textContent=byDate
+      ? '請輸入民國出生年月日 6 或 7 碼（年月日），例如 800512 或 1070630；系統會自動換算保險年齡。'
+      : '請直接輸入保險年齡整數，例如 33；此模式不需要輸入出生年月日。';
+    scheduleAgeRecommendation();
+  }
+  el('ageMode').addEventListener('change',()=>updateAgeModeUI(true));
 
   async function init() {
     try {
@@ -756,6 +766,7 @@
       updatePrincipalNote();
       toggleRiderAmount();
       toggleSecondRiderPlan();
+      updateAgeModeUI(false);
       refreshAgeRecommendation();
       el('coverageStatus').textContent='保障內容資料已備妥，請選擇上方商品。';
     } catch(err) {
